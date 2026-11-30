@@ -273,7 +273,7 @@
               <article class="paper">
                 <p class="paper-date"><time datetime="2026-11">November 2026</time></p>
                 <h4><a href="https://arxiv.org/abs/2611.15271">MoE Pretraining: Parallelism Layout Changes the Model, Not Quality</a></h4>
-                <p class="paper-findings">At the tested scale, layout changes preserved validation loss within seed-to-seed variation but drove prediction divergence to about 0.8&times; the new-seed baseline. In the base MoE, 92% of routing decisions differed; near-tied router scores explained early flips.</p>
+                <p class="paper-findings"><strong>Same quality, different model:</strong> changing how MoE training is split across GPUs keeps validation loss unchanged, yet the predictions drift nearly as much as a new seed. <strong>Why:</strong> tiny rounding differences flip near-tied expert choices early on, and 92% of routing decisions end up different.</p>
                 <div class="paper-method">
                   <h5>Data &amp; method</h5>
                   <p>80 pretraining runs on 20M FineWeb-Edu tokens; 25M&ndash;117M-parameter MoEs across 9 data-/expert-parallel layouts, with fixed seed/data/hyperparameters, new-seed and dense controls, and router-margin analysis; single-node fp32 CPU and single-GPU fp16 experiments.</p>
