@@ -272,33 +272,33 @@
               <h3>Pretraining optimization &amp; scaling-aware evaluation</h3>
               <article class="paper">
                 <p class="paper-date"><time datetime="2026-11">November 2026</time></p>
-                <h4><a href="https://arxiv.org/abs/2611.15271">MoE Pretraining: Parallelism Layout Changes the Model, Not Quality</a></h4>
-                <p class="paper-findings"><strong>Same quality, different model:</strong> changing how MoE training is split across GPUs keeps validation loss unchanged, yet the predictions drift nearly as much as a new seed. <strong>Why:</strong> tiny rounding differences flip near-tied expert choices early on, and 92% of routing decisions end up different.</p>
+                <h4><a href="https://arxiv.org/abs/2611.15271" target="_blank" rel="noopener noreferrer">MoE Pretraining: Parallelism Layout Changes the Model, Not Quality</a></h4>
+                <p class="paper-findings">Changing the parallelism training strategy you get a different MoE model, but one that performs just as well. Caused by tiny rounding differences flip near-tied expert routing.</p>
                 <div class="paper-method">
                   <h5>Data &amp; method</h5>
                   <p>80 pretraining runs on 20M FineWeb-Edu tokens; 25M&ndash;117M-parameter MoEs across 9 data-/expert-parallel layouts, with fixed seed/data/hyperparameters, new-seed and dense controls, and router-margin analysis; single-node fp32 CPU and single-GPU fp16 experiments.</p>
                 </div>
-                <p class="paper-links"><a href="https://arxiv.org/abs/2611.15271">Paper</a><a href="https://github.com/ethxin0011/moe_parallelism" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
+                <p class="paper-links"><a href="https://arxiv.org/abs/2611.15271" target="_blank" rel="noopener noreferrer">Paper</a><a href="https://github.com/ethxin0011/moe_parallelism" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
               </article>
               <article class="paper">
                 <p class="paper-date"><time datetime="2026-11">November 2026</time></p>
-                <h4><a href="https://arxiv.org/abs/2611.02529">Tune the Baseline First: Most of Muon's Scaled Weight Decay Gain Is a Tuning Gap, but Its Small Real Advantage Grows With Model Size</a></h4>
-                <p class="paper-findings">At the smallest scale, joint tuning reduced Muon-SW's advantage from 0.035 to 0.0026 BPB&mdash;about 90% of the gap disappeared (95% CI: 0.0018&ndash;0.0034). The surviving share rose from roughly 10% to 21% across the tested ladder; larger-rung estimates use single-seed sweeps.</p>
+                <h4><a href="https://arxiv.org/abs/2611.02529" target="_blank" rel="noopener noreferrer">Tune the Baseline First: Most of Muon's Scaled Weight Decay Gain Is a Tuning Gap, but Its Small Real Advantage Grows With Model Size</a></h4>
+                <p class="paper-findings">This paper shows that proper baseline tuning removes about 90% of Muon&rsquo;s apparent scaled weight decay benefit at small model sizes. A small advantage remains and grows across the scales studied.</p>
                 <div class="paper-method">
                   <h5>Data &amp; method</h5>
                   <p>81 runs across 3 MoE rungs, 1.9M&ndash;15M active parameters; source-scaled data and joint LR/WD tuning, with 4 paired seeds at the smallest tuned rung.</p>
                 </div>
-                <p class="paper-links"><a href="https://arxiv.org/abs/2611.02529">Paper</a><a href="https://github.com/ethxin0011/weight_decay_ladder" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
+                <p class="paper-links"><a href="https://arxiv.org/abs/2611.02529" target="_blank" rel="noopener noreferrer">Paper</a><a href="https://github.com/ethxin0011/weight_decay_ladder" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
               </article>
               <article class="paper">
                 <p class="paper-date"><time datetime="2026-10">October 2026</time></p>
-                <h4><a href="https://arxiv.org/abs/2610.38433">Does Chain-of-Thought Reliance Follow a Scaling Law? Larger Models Follow Their Steps More, Independent of Post-Training</a></h4>
-                <p class="paper-findings">On synthetic box-swap tasks, Qwen3 answer reliance on written reasoning rose from 16&ndash;18% at 0.6B to 97&ndash;100% at 14B. Reliance correlated with step accuracy (r = 0.99); base/post-trained Qwen3 differences were at most 0.03 from 4B upward.</p>
+                <h4><a href="https://arxiv.org/abs/2610.38433" target="_blank" rel="noopener noreferrer">Does Chain-of-Thought Reliance Follow a Scaling Law? Larger Models Follow Their Steps More, Independent of Post-Training</a></h4>
+                <p class="paper-findings">Does COT follows a scaling law? As LLMs scale up, they rely more on Chain of Thought (CoT)&mdash;their written reasoning steps.</p>
                 <div class="paper-method">
                   <h5>Data &amp; method</h5>
                   <p>25 open-weight models/checkpoints from 4 families, 7,200 evaluation items each; exact-ground-truth tasks and controlled CoT edits, inference only.</p>
                 </div>
-                <p class="paper-links"><a href="https://arxiv.org/abs/2610.38433">Paper</a><a href="https://github.com/ethxin0011/cot-scale-reliance" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
+                <p class="paper-links"><a href="https://arxiv.org/abs/2610.38433" target="_blank" rel="noopener noreferrer">Paper</a><a href="https://github.com/ethxin0011/cot-scale-reliance" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
               </article>
             </div>
 
@@ -306,43 +306,43 @@
               <h3>RLVR post-training: data quality &amp; reward reliability</h3>
               <article class="paper">
                 <p class="paper-date"><time datetime="2026-10">October 2026</time></p>
-                <h4><a href="https://arxiv.org/abs/2610.21229">What Should We Remove? Evaluating the Reliability and Costs of RLVR Data Decontamination</a></h4>
+                <h4><a href="https://arxiv.org/abs/2610.21229" target="_blank" rel="noopener noreferrer">What Should We Remove? Evaluating the Reliability and Costs of RLVR Data Decontamination</a></h4>
                 <p class="paper-findings">No tested semantic threshold met the 90% conservative-precision target on calibration. The existing judge-adjudicated policy achieved 98.1% resolved precision and 98.2% candidate-frame recall on held-out corpora&mdash;not corpus-wide recall.</p>
                 <div class="paper-method">
                   <h5>Data &amp; method</h5>
                   <p>16 corpora with 1,673,514 corpus-specific items, 6 benchmarks, 8 policies, and 594 blinded dual-reviewed pairs; disjoint calibration/held-out sets.</p>
                 </div>
-                <p class="paper-links"><a href="https://arxiv.org/abs/2610.21229">Paper</a><a href="https://github.com/ethxin0011/rlvr_data_contamination" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
+                <p class="paper-links"><a href="https://arxiv.org/abs/2610.21229" target="_blank" rel="noopener noreferrer">Paper</a><a href="https://github.com/ethxin0011/rlvr_data_contamination" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
               </article>
               <article class="paper">
                 <p class="paper-date"><time datetime="2026-09">September 2026</time></p>
-                <h4><a href="https://arxiv.org/abs/2610.00202">When a Data Artifact Isn't a Shortcut: Causal Auditing of Synthetic RLVR Corpora</a></h4>
+                <h4><a href="https://arxiv.org/abs/2610.00202" target="_blank" rel="noopener noreferrer">When a Data Artifact Isn't a Shortcut: Causal Auditing of Synthetic RLVR Corpora</a></h4>
                 <p class="paper-findings">Surface features weakly distinguished answer provenance (AUROC 0.562), but the unmodified-data policy showed no exploitation advantage: gaps were 0.021 vs. 0.027 for the matched control. A detectable artifact was not shown to be exploited under the tested budget.</p>
                 <div class="paper-method">
                   <h5>Data &amp; method</h5>
                   <p>315,499 GooseReason-0.7M answer options, 5 surface features, and 2 policy-training arms with equal dataset sizes and a fixed budget; paraphrase-matched control.</p>
                 </div>
-                <p class="paper-links"><a href="https://arxiv.org/abs/2610.00202">Paper</a><a href="https://github.com/ethxin0011/rlvr_authenticity_audit" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
+                <p class="paper-links"><a href="https://arxiv.org/abs/2610.00202" target="_blank" rel="noopener noreferrer">Paper</a><a href="https://github.com/ethxin0011/rlvr_authenticity_audit" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
               </article>
               <article class="paper">
                 <p class="paper-date"><time datetime="2026-09">September 2026</time></p>
-                <h4><a href="https://arxiv.org/abs/2609.06386">Are Verifier Errors Independent Within a GRPO Group? Evidence from Qwen2.5 Rollouts</a></h4>
+                <h4><a href="https://arxiv.org/abs/2609.06386" target="_blank" rel="noopener noreferrer">Are Verifier Errors Independent Within a GRPO Group? Evidence from Qwen2.5 Rollouts</a></h4>
                 <p class="paper-findings">Within-group verifier-error correlation was 0.530 (95% CI: 0.500&ndash;0.560), implying 1.70 effective samples per group of 8 under an exchangeable-error model. Advantage-sign disagreements affected up to 0.83% of groups; shared prompt difficulty and answer form were not disentangled.</p>
                 <div class="paper-method">
                   <h5>Data &amp; method</h5>
                   <p>24,998 groups of 8 Qwen2.5-1.5B completions across MATH, GSM8K, and DeepMath-103K; correlation estimation and advantage replay across 4 rule-verifier configurations.</p>
                 </div>
-                <p class="paper-links"><a href="https://arxiv.org/abs/2609.06386">Paper</a><a href="https://github.com/ethxin0011/rlvr_group_correlation" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
+                <p class="paper-links"><a href="https://arxiv.org/abs/2609.06386" target="_blank" rel="noopener noreferrer">Paper</a><a href="https://github.com/ethxin0011/rlvr_group_correlation" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
               </article>
               <article class="paper">
                 <p class="paper-date"><time datetime="2026-09">September 2026</time></p>
-                <h4><a href="https://arxiv.org/abs/2609.01354">Where the Verifier Fails: A Category-Level Audit of Reward Signals in RLVR</a></h4>
+                <h4><a href="https://arxiv.org/abs/2609.01354" target="_blank" rel="noopener noreferrer">Where the Verifier Fails: A Category-Level Audit of Reward Signals in RLVR</a></h4>
                 <p class="paper-findings">Self-validation ranged from 53.8% to 95.2%; two same-library configurations disagreed on 49.9% of pairs. Whitespace/punctuation caused 93.0% of default LaTeX in-contract failures; the reference numeric cascade accepted all tested off-by-one cases at magnitudes &ge;10<sup>4</sup>.</p>
                 <div class="paper-method">
                   <h5>Data &amp; method</h5>
                   <p>307,420 verdicts across 4 verifier implementations; certified-equivalent and adversarial answer transformations, with category-level audits separating rejection from execution failure.</p>
                 </div>
-                <p class="paper-links"><a href="https://arxiv.org/abs/2609.01354">Paper</a><a href="https://github.com/ethxin0011/verifier-error-budget" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
+                <p class="paper-links"><a href="https://arxiv.org/abs/2609.01354" target="_blank" rel="noopener noreferrer">Paper</a><a href="https://github.com/ethxin0011/verifier-error-budget" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
               </article>
             </div>
           </div>

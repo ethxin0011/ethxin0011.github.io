@@ -97,6 +97,10 @@
           showSection("research", { updateUrl: true });
           dialogOpener = button;
           const fullPaper = paper.cloneNode(true);
+          for (const a of fullPaper.querySelectorAll("a")) {
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+          }
           const title = document.createElement("h2");
           const methodTitle = document.createElement("h3");
           title.id = "paper-dialog-title";
