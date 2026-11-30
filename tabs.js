@@ -86,7 +86,7 @@
 
         const findings = paper.querySelector(".paper-findings").cloneNode(true);
         const links = paper.querySelector(".paper-links").cloneNode(true);
-        for (const a of links.querySelectorAll("a")) {
+        for (const a of links.querySelectorAll("a[href]")) {
           a.target = "_blank";
           a.rel = "noopener noreferrer";
         }
@@ -97,7 +97,7 @@
           showSection("research", { updateUrl: true });
           dialogOpener = button;
           const fullPaper = paper.cloneNode(true);
-          for (const a of fullPaper.querySelectorAll("a")) {
+          for (const a of fullPaper.querySelectorAll("a[href]")) {
             a.target = "_blank";
             a.rel = "noopener noreferrer";
           }

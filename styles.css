@@ -421,8 +421,13 @@ footer { display: flex; justify-content: space-between; gap: 18px; padding: 23px
   text-decoration: none;
   font-weight: 500;
 }
-.paper-card .paper-links a:hover {
+.paper-card .paper-links a[href]:hover {
   text-decoration: underline;
+}
+.paper-links a:not([href]) {
+  opacity: 0.55;
+  cursor: default;
+  text-decoration: none;
 }
 #research[data-state="preview"] .paper-findings,
 #engineering[data-state="preview"] .project > p:not(.paper-date, .project-note) {

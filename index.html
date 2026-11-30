@@ -300,6 +300,16 @@
                 </div>
                 <p class="paper-links"><a href="https://arxiv.org/abs/2610.38433" target="_blank" rel="noopener noreferrer">Paper</a><a href="https://github.com/ethxin0011/cot-scale-reliance" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
               </article>
+              <article class="paper">
+                <p class="paper-date"><time datetime="2026-11">November 2026</time></p>
+                <h4>Sync MoE Layers in Lockstep with Shared Layers: The Cost of Low-Communication Data Parallelism in Distributed MoE Training</h4>
+                <p class="paper-findings"><strong>GPUs</strong> can train an AI while talking rarely, but all parts must update together or the model breaks.</p>
+                <div class="paper-method">
+                  <h5>Data &amp; method</h5>
+                  <p>35 pretraining runs on ~403M FineWeb-Edu tokens; ~78M-parameter Qwen3-style MoEs (8 experts, top-2 routing, ~17M active) vs. matched dense controls across 2 or 4 DiLoCo workers, sync intervals H = 16&ndash;256, 2 load-balancing methods, and split router/MoE/shared sync schedules.</p>
+                </div>
+                <p class="paper-links"><a aria-disabled="true">Paper</a><a href="https://github.com/ethxin0011/DiLoCoMoE_Parallelism" target="_blank" rel="noopener noreferrer">Code &amp; results</a></p>
+              </article>
             </div>
 
             <div class="research-thread">
