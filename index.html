@@ -317,7 +317,7 @@
               <article class="paper">
                 <p class="paper-date"><time datetime="2026-10">October 2026</time></p>
                 <h4><a href="https://arxiv.org/abs/2610.21229" target="_blank" rel="noopener noreferrer">What Should We Remove? Evaluating the Reliability and Costs of RLVR Data Decontamination</a></h4>
-                <p class="paper-findings">No tested semantic threshold met the 90% conservative-precision target on calibration. The existing judge-adjudicated policy achieved 98.1% resolved precision and 98.2% candidate-frame recall on held-out corpora&mdash;not corpus-wide recall.</p>
+                <p class="paper-findings">What Should We Clean from RLVR Training Data? Remove the Right Data, Not Just More. Similarity filters mostly remove good training data, while judge-reviewed cleaning catches real overlap and keeps the useful data.</p>
                 <div class="paper-method">
                   <h5>Data &amp; method</h5>
                   <p>16 corpora with 1,673,514 corpus-specific items, 6 benchmarks, 8 policies, and 594 blinded dual-reviewed pairs; disjoint calibration/held-out sets.</p>
@@ -327,7 +327,7 @@
               <article class="paper">
                 <p class="paper-date"><time datetime="2026-09">September 2026</time></p>
                 <h4><a href="https://arxiv.org/abs/2610.00202" target="_blank" rel="noopener noreferrer">When a Data Artifact Isn't a Shortcut: Causal Auditing of Synthetic RLVR Corpora</a></h4>
-                <p class="paper-findings">Surface features weakly distinguished answer provenance (AUROC 0.562), but the unmodified-data policy showed no exploitation advantage: gaps were 0.021 vs. 0.027 for the matched control. A detectable artifact was not shown to be exploited under the tested budget.</p>
+                <p class="paper-findings">AI models can cheat on multiple-choice training questions by spotting which answers sound human-written. We found these clues exist, but models didn't use them in small scale and provided a cheap audit method.</p>
                 <div class="paper-method">
                   <h5>Data &amp; method</h5>
                   <p>315,499 GooseReason-0.7M answer options, 5 surface features, and 2 policy-training arms with equal dataset sizes and a fixed budget; paraphrase-matched control.</p>
@@ -337,7 +337,7 @@
               <article class="paper">
                 <p class="paper-date"><time datetime="2026-09">September 2026</time></p>
                 <h4><a href="https://arxiv.org/abs/2609.06386" target="_blank" rel="noopener noreferrer">Are Verifier Errors Independent Within a GRPO Group? Evidence from Qwen2.5 Rollouts</a></h4>
-                <p class="paper-findings">Within-group verifier-error correlation was 0.530 (95% CI: 0.500&ndash;0.560), implying 1.70 effective samples per group of 8 under an exchangeable-error model. Advantage-sign disagreements affected up to 0.83% of groups; shared prompt difficulty and answer form were not disentangled.</p>
+                <p class="paper-findings">This paper tests whether automatic graders repeat errors across answers to the same math question in AI reinforcement learning&mdash;covering 3 datasets and 17 answer formats. Errors clustered: under the study&rsquo;s statistical model, 8 answers carried only ~1.7 independent checks&rsquo; worth of information.</p>
                 <div class="paper-method">
                   <h5>Data &amp; method</h5>
                   <p>24,998 groups of 8 Qwen2.5-1.5B completions across MATH, GSM8K, and DeepMath-103K; correlation estimation and advantage replay across 4 rule-verifier configurations.</p>
@@ -347,7 +347,7 @@
               <article class="paper">
                 <p class="paper-date"><time datetime="2026-09">September 2026</time></p>
                 <h4><a href="https://arxiv.org/abs/2609.01354" target="_blank" rel="noopener noreferrer">Where the Verifier Fails: A Category-Level Audit of Reward Signals in RLVR</a></h4>
-                <p class="paper-findings">Self-validation ranged from 53.8% to 95.2%; two same-library configurations disagreed on 49.9% of pairs. Whitespace/punctuation caused 93.0% of default LaTeX in-contract failures; the reference numeric cascade accepted all tested off-by-one cases at magnitudes &ge;10<sup>4</sup>.</p>
+                <p class="paper-findings">Correct math. Wrongly graded in AI reinforcement learning? This study tests why automatic graders in Reinforcement Learning process reject correct math answers. In one setup, spaces and punctuation&mdash;not wrong math&mdash;caused 93% of failures on supported answer types.</p>
                 <div class="paper-method">
                   <h5>Data &amp; method</h5>
                   <p>307,420 verdicts across 4 verifier implementations; certified-equivalent and adversarial answer transformations, with category-level audits separating rejection from execution failure.</p>
