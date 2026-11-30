@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="MAI-2 Base predicts unseen text better than leading frontier base models on a shared test. MAI's Bits-per-byte, clean-data method puts every lab on one fair scale.">
   <meta name="theme-color" content="#ffffff">
-  <title>One Scale for Every Model: How MAI-2 Base Sets the Pace on Perplexity | Esther Xin</title>
+  <title>One Scale for Every Model: How MAI-2 Base Outscores GPT-5.6 Sol on a Fair, Shared Test | Esther Xin</title>
   <link rel="canonical" href="https://ethxin0011.github.io/blogs/compute-efficiency-scaling-law/">
   <link rel="stylesheet" href="../../styles.css">
 </head>
@@ -25,40 +25,44 @@
       <header class="article-masthead">
         <a class="article-back" href="../"><span aria-hidden="true">&larr;</span> All blogs</a>
         <p class="eyebrow">Pretraining</p>
-        <h1>One Scale for Every Model: How MAI-2 Base Sets the Pace on Perplexity</h1>
+        <h1>One Scale for Every Model: How MAI-2 Base Outscores GPT-5.6 Sol on a Fair, Shared Test</h1>
         <p class="article-byline">By Esther Xin</p>
       </header>
       <div class="article-body">
-        <p class="article-subtitle"><em>Perplexity is the clearest test of a model&rsquo;s core intelligence. On OpenAI&rsquo;s own held-out set, MAI-2 Base scores 0.819, ahead of GPT-5.6 Sol, and MAI&rsquo;s per-byte, clean-data method is built to compare fairly across every lab.</em></p>
+        <p class="article-subtitle"><em>On OpenAI's own held-out test, MAI-2 Base predicts unseen text better than GPT-5.6 Sol. Its bits-per-byte, clean-data method shows how every lab can be compared on one fair scale.</em></p>
 
         <section>
-          <h2>Why perplexity is the core test</h2>
-          <p>Task benchmarks test specific skills, but they get used up fast and can leak into training data. Pre-training teaches a model one thing: predict the next piece of text. <strong>Perplexity</strong> measures <strong>how well a model predicts the next token on average</strong>; lower perplexity means better predictions. It shows how often the model is caught off guard by text it has never seen: the less it's surprised, the stronger the model.</p>
+          <h2>What pretraining quality measures</h2>
+          <p>Task benchmarks test specific skills, but they get used fast and can leak into training data. Pretraining teaches a model one core thing: predict the next piece of text.</p>
+          <p><strong>Perplexity</strong> measures <strong>how well a model predicts the next token on average</strong>; lower perplexity means better predictions. It shows how often the model is caught off guard by text it has never seen: the less it's surprised, the stronger the model.</p>
         </section>
 
         <section>
           <h2>MAI-2 Base on a shared test</h2>
-          <p>MAI-2 Base was scored on OpenAI&rsquo;s held-out evaluation set with the <strong>same tokenizer</strong>, so its score sits on exactly the same scale as OpenAI&rsquo;s base models.</p>
+          <p>MAI-2 Base was scored on OpenAI's held-out evaluation set using the same tokenizer as OpenAI's base models, so its score sits on exactly the same scale.</p>
+          <ul>
+            <li><strong>Ahead of GPT-5.6 Sol:</strong> MAI-2 Base scores a log-perplexity of 0.819 vs. 0.828 (lower is better), and beats every earlier GPT base model on the chart. Only the newer GPT-6 Astra and GPT-6.2 Astra score lower.</li>
+            <li><strong>Built on its own learning:</strong> MAI-2 Base was pretrained on organic data with no distillation from other models.</li>
+          </ul>
 
           <figure class="article-diagram" style="margin-top: 18px;">
             <a href="../../assets/blogs/blog4-image1.png" target="_blank" rel="noopener" aria-label="Open full-size base-model log-perplexity chart (opens in a new tab)">
               <img src="../../assets/blogs/blog4-image1.png" alt="Base-model log-perplexity on the same held-out set showing MAI-2 Base at 0.819 ahead of GPT-5.6 Sol at 0.828." width="1606" height="866">
             </a>
-            <figcaption><em>Base-model log-perplexity on the same held-out set (lower is better).</em></figcaption>
+            <figcaption><em>Same evaluation set and tokenizer, so scores are directly comparable.</em></figcaption>
           </figure>
-
-          <p><strong>Ahead of GPT-5.6 Sol:</strong> MAI-2 Base scores <strong>0.819</strong> vs <strong>0.828</strong>, and beats every earlier GPT base model on the chart.</p>
-          <p><strong>A big step in one generation:</strong> from <strong>0.878</strong> (MAI-1 Base) to <strong>0.819</strong> (MAI-2 Base).</p>
-          <p><strong>Built on its own learning:</strong> MAI-2 Base was pre-trained on organic data with <strong>no distillation</strong> from other models.</p>
         </section>
 
         <section>
           <h2>Comparing every lab: two requirements</h2>
-          <p>A direct per-token comparison works here because the test set and tokenizer are shared.</p>
-          <p>Comparing across <strong>all</strong> labs needs two things:</p>
-          <p><strong>1. Bits-per-byte instead of perplexity.</strong> Labs use different tokenizers, so the same sentence might be 2 tokens for one model and 3 for another. <strong>Bits-per-byte (BPB)</strong> scores the same prediction quality per byte of raw text, so the result is the same however a model splits it.</p>
-          <p><strong>2. Use shared, clean evaluation datasets.</strong> A held-out set only works as a yardstick if no model has trained on it. Comparing across labs needs new test sets built for that purpose.</p>
-          <p style="margin-top: 12px;"><em>BPB = total loss in nats &divide; (ln 2 &times; number of bytes)</em></p>
+          <p>A direct per-token comparison works here only because the test set and tokenizer are shared. Comparing across all labs needs two things:</p>
+          <ol>
+            <li><strong>Bits-per-byte instead of per-token scores.</strong> Labs use different tokenizers, so the same sentence might be 2 tokens for one model and 3 for another. Bits-per-byte (BPB) scores prediction quality per byte of raw text, so the result is the same however a model splits it.</li>
+            <li><strong>Shared, clean evaluation data.</strong> A held-out set only works as a yardstick if no model has trained on it. Comparing across labs needs fresh test sets built for that purpose.</li>
+          </ol>
+
+          <p style="margin-top: 14px;"><strong>BPB = total loss in nats &divide; (ln 2 &times; number of bytes)</strong></p>
+          <p><strong>A simple example:</strong> two models make equally good predictions. Per token, Model A (small tokens) looks better at 0.80 vs. 1.20, only because it splits the text into more pieces. Per byte, both score 0.30 BPB.</p>
 
           <figure class="article-diagram" style="margin-top: 18px;">
             <a href="../../assets/blogs/blog4-image2.png" target="_blank" rel="noopener" aria-label="Open full-size bits-per-byte comparison diagram (opens in a new tab)">
@@ -66,47 +70,17 @@
             </a>
             <figcaption><em>Two models make equally good predictions. Per token, A looks better. Per byte, they score the same.</em></figcaption>
           </figure>
-
-          <p><strong>MAI already meets both requirements.</strong> It scores models in BPB on its own vendor-built, decontaminated held-out sets:</p>
-
-          <div class="article-table-wrap">
-            <table class="article-table">
-              <thead>
-                <tr>
-                  <th>Check</th>
-                  <th>What MAI does</th>
-                  <th>Why it matters</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>1. Common scale</td>
-                  <td>Scores every model in bits-per-byte</td>
-                  <td>Fair across tokenizers</td>
-                </tr>
-                <tr>
-                  <td>2. Four domains</td>
-                  <td>Reports code, STEM, Q&amp;A and math separately</td>
-                  <td>Shows strength by domain</td>
-                </tr>
-                <tr>
-                  <td>3. Clean test</td>
-                  <td>Uses vendor-built, decontaminated held-out sets</td>
-                  <td>Measures skill, not memory</td>
-                </tr>
-                <tr>
-                  <td>4. Strong opponents</td>
-                  <td>Compares against 1T+ parameter open-weight models, led by DeepSeek-V4-Pro-Base</td>
-                  <td>Like-for-like comparison</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <p style="margin-top: 14px;"><strong>The result:</strong> under all 4 checks, <strong>MAI-Base-2 outperforms every open-weight model MAI tested</strong>.</p>
         </section>
 
-        <p class="article-takeaway"><strong>Takeaway:</strong> On a shared per-token test, MAI-2 Base moves ahead of GPT-5.6 Sol. On MAI&rsquo;s per-byte, clean-data test, built for comparing every lab, it leads every open-weight model tested. Two strict yardsticks, one consistent story: MAI-2 Base is a frontier-class base model.</p>
+        <section>
+          <h2>How MAI applies both</h2>
+          <p>MAI scores models in BPB on its own vendor-built, decontaminated held-out sets. On those tests, MAI-2 Base outperforms every open-weight model MAI tested.</p>
+        </section>
+
+        <section class="article-takeaway" style="margin-bottom: 0;">
+          <h2>Takeaway</h2>
+          <p style="margin-bottom: 0;">On a shared per-token test, MAI-2 Base moves ahead of GPT-5.6 Sol. On MAI's bits-per-byte, clean-data tests, built for comparing every lab, it leads every open-weight model tested. Two strict yardsticks, one consistent story: fair measurement is how we know progress is real.</p>
+        </section>
       </div>
     </article>
   </main>
