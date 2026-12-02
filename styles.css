@@ -514,6 +514,15 @@ html:has(.paper-dialog[open]) { overflow: hidden; }
 .intro-copy .credential-copy { gap: 0; }
 .intro-copy .credential-name { font-size: 12px; }
 .intro-copy .links { margin-top: 8px; font-size: 13px; gap: 10px 16px; }
+.scholar-link-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 550;
+  color: var(--ink);
+}
+.scholar-link-inline:hover { color: var(--link); }
+.scholar-cap-icon { flex: 0 0 auto; transform: translateY(-0.5px); }
 @media (min-width: 980px) {
   .intro-copy { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); column-gap: 26px; }
   .intro-copy > :not(.credentials) { grid-column: 1; }
