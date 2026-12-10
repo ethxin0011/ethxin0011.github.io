@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pretraining Builds the Ability, Not the Behavior — Esther Xin</title>
+  <meta name="description" content="Post-training shapes how a model behaves, but pretraining builds the raw knowledge and reasoning ceiling—and you cannot fine-tune your way out of a weak base model." />
+  <link rel="stylesheet" href="../../styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <a class="wordmark" href="../../">Home</a>
+    <nav aria-label="Main navigation">
+      <a href="../" aria-current="page">LLM &amp; ML Notes</a>
+      <a href="../../blogs/">Blogs</a>
+      <a href="../../#research">Research</a>
+      <a href="../../#engineering">Engineering</a>
+      <a href="../../#contact">Contact</a>
+    </nav>
+  </header>
+
+  <main class="article-shell">
+    <div class="article-crumb"><a href="../">&larr; All notes</a></div>
+
+    <article class="article">
+      <header class="article-header">
+        <span class="article-kicker">Pretraining &amp; Scaling</span>
+        <h1>Pretraining Builds the Ability, Not the Behavior</h1>
+        <div class="article-byline">By Esther Xin</div>
+      </header>
+
+      <div class="article-body">
+        <div class="article-callout">
+          <strong>Key takeaway:</strong> Post-training shapes how a model behaves, but pretraining builds the raw knowledge and reasoning ceiling&mdash;and you cannot fine-tune your way out of a weak base model.
+        </div>
+
+        <p><strong>The core idea.</strong> Pretraining is where an LLM absorbs language, world facts, and basic reasoning by predicting the next token across tens of trillions of tokens. Post-training mostly draws out what pretraining already planted: with a strong base model, a few hundred clean examples can steer tone or safety. Knowledge works the opposite way&mdash;forcing a model during fine-tuning to emit facts it never learned in pretraining teaches it to hallucinate.</p>
+
+        <ul>
+          <li><em>Quick concept:</em> <strong>Next-Token Prediction (Causal LM)</strong> &mdash; Training a model to guess the next token given all previous tokens, forcing it to compress grammar, facts, and logic into its weights.</li>
+        </ul>
+
+        <h2>Step 1: Data &mdash; good tokens are the scarce resource</h2>
+        <p>The raw web is mostly noise, so data pipelines heavily deduplicate, filter with quality classifiers, and decontaminate against test sets. The catch is that high-quality human text eventually runs out. Frontier labs stretch their best data in two ways:</p>
+        <ul>
+          <li><strong>Repeat carefully:</strong> Mixed with generic web text, a scarce high-value corpus can be reused roughly 15&ndash;20&times; before returns fade.</li>
+          <li><strong>Rephrase, don't replace:</strong> In a large-scale study (&gt;1,000 runs), blending 1/3 rephrased synthetic text with 2/3 natural web text hit the same validation loss 5&ndash;10&times; faster, whereas pure AI-generated &ldquo;textbook&rdquo; data degraded performance.</li>
+        </ul>
+        <p>Vision data is now baked directly into pretraining too (native VLMs), and data provenance matters: Microsoft's <strong>MAI Base 2</strong> trained on 50T tokens of organic, in-house processed data without distilling from third-party models.</p>
+        <ul>
+          <li><em>Quick concept:</em> <strong>Decontamination</strong> &mdash; Stripping benchmark questions and near-duplicate test samples out of training data so evaluation scores measure real generalization rather than memorization.</li>
+          <li><em>Quick concept:</em> <strong>Native VLM (Vision-Language Model)</strong> &mdash; Training a model from scratch on interleaved text and image tokens in one shared backbone rather than bolting a vision encoder onto a finished text LLM later.</li>
+        </ul>
+
+        <h2>Step 2: Scaling laws &mdash; decide before you train</h2>
+        <p>Validation loss falls predictably as model size (N) and training tokens (D) grow (Training compute &approx; 6 &times; N &times; D). Before launching a massive run, labs train a <strong>&ldquo;scaling ladder&rdquo;</strong> of smaller models, fit the curve, and forecast the final run.</p>
+        <ul>
+          <li><strong>Beyond Chinchilla:</strong> While Chinchilla's classic compute-optimal rule sets roughly 20 tokens per parameter, modern labs intentionally train far past it (100+ tokens per parameter) because a smaller model trained longer is dramatically cheaper to serve.</li>
+          <li><strong>Newer scaling laws:</strong> Modern ladders also predict optimal data mixtures and use <strong>source scaling</strong>&mdash;shrinking unique data on small rungs so datasets repeat the exact same number of times as in the full run, keeping hyperparameter laws (LR &times; WD) accurate at trillion-parameter scale.</li>
+          <li><em>Quick concept:</em> <strong>Chinchilla Compute-Optimal Scaling</strong> &mdash; The rule that under a fixed training FLOP budget, model parameters (N) and training tokens (D) should scale equally (~20 tokens per parameter) to minimize pretraining loss.</li>
+          <li><em>Quick concept:</em> <strong>Source Scaling</strong> &mdash; Restricting unique training samples on smaller scaling-ladder models so every dataset repeats the exact same number of epochs as in the full target run, preventing hyperparameter overfitting.</li>
+        </ul>
+
+        <h2>Step 3: Architecture &mdash; MoE Transformers and hybrid attention</h2>
+        <p>Frontier models are <strong>still Transformers</strong>&mdash;they keep self-attention to let tokens communicate, but replace the heavy dense Feed-Forward Network (FFN) inside each block with <strong>Mixture-of-Experts (MoE)</strong>. Instead of activating the whole network for every word, a router sends each token through only a few &ldquo;expert&rdquo; FFNs, giving massive parameter capacity at a fraction of the compute. MAI Base 2 packs 2.8T total parameters while activating just 80B per token (1 shared expert + 7 of 512 routed experts per layer), using multi-round <strong>dropless MoE</strong> so token spikes never drop data, paired with hybrid global/local attention (and in models like GPT-6.2 Astra, <strong>looped/recurrent-depth</strong> blocks that re-run layers for harder reasoning).</p>
+        <ul>
+          <li><em>Quick concept:</em> <strong>MoE (Mixture-of-Experts)</strong> &mdash; A Transformer layer variant that swaps one giant dense MLP for many smaller expert MLPs plus a learned router, activating only top-k experts per token to decouple model capacity from FLOPs.</li>
+          <li><em>Quick concept:</em> <strong>Dropless MoE</strong> &mdash; Routing tokens across expert groups in balanced rounds or dynamic buffers so overloaded experts never silently drop tokens or trigger out-of-memory crashes.</li>
+          <li><em>Quick concept:</em> <strong>Hybrid Attention</strong> &mdash; Alternating cheap sliding-window (local) attention layers with periodic full (global) attention layers to slash KV-cache memory over long contexts.</li>
+        </ul>
+
+        <h2>Step 4: Optimizers &mdash; moving beyond AdamW</h2>
+        <p>For years, AdamW was the undisputed default. Now matrix-aware optimizers like <strong>Muon</strong> deliver roughly 2&times; the compute efficiency of AdamW in scaling-law tests, and at multi-billion-parameter scale <strong>Muon</strong> and <strong>SOAP</strong> stay stable at huge batch sizes where AdamW degrades. MAI Base 2 pairs Muon with <strong>activation gradient clipping</strong> to tame outlier spikes without shrinking well-behaved gradients:</p>
+        <ul>
+          <li><strong>AdamW:</strong> Tracks per-parameter momentum (first moment) and adaptive variance (second moment) independently as flat vectors, with decoupled weight decay (W &larr; W &minus; &eta;&middot;&lambda;&middot;W) so regularization stays independent of gradient scale.</li>
+          <li><strong>Muon (MomentUm Orthogonalized by Newton-Schulz):</strong> Treats 2D weight updates as matrices rather than flat vectors, running fast Newton&ndash;Schulz matrix iterations to orthogonalize the momentum update so every singular direction learns at equal speed.</li>
+          <li><strong>SOAP (ShampoO with Adam in the Preconditioner's eigenbasis):</strong> Projects gradients into Shampoo's Kronecker-factored eigenbasis and runs Adam inside that rotated space, capturing cross-parameter correlations without massive memory overhead.</li>
+          <li><strong>Activation Gradient Clipping:</strong> Caps outlier gradients directly on intermediate layer activations during backprop rather than scaling down the entire batch's global weight gradient norm because of one bad sample.</li>
+        </ul>
+
+        <h2>Step 5: Efficiency &amp; precision &mdash; every GPU-hour counts</h2>
+        <p>At cluster scale, two numbers decide whether a run succeeds, paired with aggressive low-precision math:</p>
+        <ul>
+          <li><strong>MFU (Model FLOPs Utilization):</strong> The ratio of actual useful model FLOPs achieved per second to the GPU's theoretical peak hardware FLOPs.</li>
+          <li><strong>Goodput:</strong> The fraction of total wall-clock cluster time spent making real forward training progress (accounting for hardware crashes, stragglers, and checkpoint restarts).</li>
+          <li><strong>MXFP8 / NVFP4:</strong> Microscaled 8-bit and 4-bit floating-point formats that assign fine-grained shared exponents to small blocks of numbers (e.g., 16&ndash;32 values), doubling or quadrupling math and memory throughput without losing convergence.</li>
+        </ul>
+        <p>MAI Base 2 trained on 16,000 GB200 GPUs for 38 days at 21% MFU and 89% goodput using MXFP8, while <strong>NVFP4 / MXFP4</strong> (with Random Hadamard transforms and stochastic rounding) has matched FP8 accuracy across 10T-token runs.</p>
+
+        <h2>Step 6: Measurement &mdash; perplexity, bits-per-byte, and why loss isn't everything</h2>
+        <p>In late 2026, OpenAI and Anthropic both broke years of secrecy to publish their internal pretraining loss curves&mdash;sparking an industry debate over how to measure frontier progress:</p>
+        <ul>
+          <li><strong>Perplexity / Log-Perplexity (Cross-Entropy Loss):</strong> Measures how surprised a model is by the next token (Perplexity = e<sup>Loss</sup>). OpenAI tracks log-perplexity on its internal codebase, dropping from ~0.99 (GPT-3.5) and ~0.91 (GPT-4) down to ~0.76 (GPT-6.2 Astra) and ~0.73 internally&mdash;noting that crossing &lt;0.80 unlocked major math and cybersecurity capabilities.</li>
+          <li><strong>Bits-Per-Byte (BPB):</strong> Total cross-entropy loss in bits divided by raw UTF-8 byte count. Because per-token loss shifts whenever a lab changes its tokenizer (Loss/token = Loss/byte &times; bytes/token), OpenAI's 0.76 and Anthropic's 0.237 (Claude Fable 5.2) cannot be compared directly&mdash;BPB normalizes across tokenizers for an apples-to-apples compression score.</li>
+          <li><strong>Capability Indices (ECI / AECI) &amp; Decontaminated Evals:</strong> As Anthropic highlighted, pretraining loss completely misses capability leaps from reinforcement learning (Claude 3.5, 3.6, and 3.7 Sonnet shared nearly identical pretraining loss while Anthropic's AECI jumped from 130 to 140). Labs therefore pair loss curves with composite capability indices (ECI) and private, uncontaminated code and STEM test sets.</li>
+        </ul>
+
+        <h2>Step 7: The handoff &mdash; mid-training (annealing)</h2>
+        <p>In the final stretch of pretraining, as the learning rate decays toward zero, labs shift the data mix toward their highest-quality STEM, code, and instruction-style data while extending context windows from 4K&ndash;8K up to 128K&ndash;1M+ tokens. Because updates are smallest here and closest to the final weights, data quality matters most&mdash;and since this phase is short, labs run fast data ablations inside it and feed those quality rankings back into the main pretraining mix. One practical consequence: today's &ldquo;base model&rdquo; has almost always already seen chat and instruction data.</p>
+        <ul>
+          <li><em>Quick concept:</em> <strong>Mid-Training (Cooldown / Annealing Phase)</strong> &mdash; The final 5&ndash;10% of pretraining where learning rate decays rapidly on ultra-clean domain data and long sequences, bridging raw web pretraining and post-training.</li>
+          <li><em>Quick concept:</em> <strong>RoPE Context Extension (e.g., YaRN)</strong> &mdash; Rescaling Rotary Position Embedding frequencies during mid-training so a model pretrained on short 4K&ndash;8K sequences generalizes cleanly to 128K&ndash;1M+ tokens.</li>
+        </ul>
+
+        <h2>References</h2>
+        <ul>
+          <li><strong>Pretraining Loss &amp; Frontier Pacing (Nov&ndash;Dec 2026):</strong> Pachocki (OpenAI), <em>Perplexity and Intelligence</em> (Nov 2026) &mdash; <a href="https://openai.com/index/perplexity-and-intelligence/" target="_blank" rel="noopener noreferrer">openai.com/index/perplexity-and-intelligence/</a>; Kaplan (Anthropic), <em>Measuring Model Capabilities for Pacing the Frontier</em> (Dec 2026) &mdash; <a href="https://www.anthropic.com/research/measuring-capabilities-pacing-frontier" target="_blank" rel="noopener noreferrer">anthropic.com/research/measuring-capabilities-pacing-frontier</a></li>
+          <li><strong>Lecture &amp; Frontier Case Study:</strong> Stanford CS336, <em>Lecture 15: Mid/Post-Training</em> (Spring 2026) &mdash; <a href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">youtube.com</a>; Microsoft AI, <em>Frontier Pre-training at Microsoft AI</em> (2026) &mdash; <a href="https://microsoft.ai/news/frontier-pre-training-at-microsoft-ai/" target="_blank" rel="noopener noreferrer">microsoft.ai/news/frontier-pre-training-at-microsoft-ai/</a></li>
+          <li><strong>Scaling Laws &amp; Data Mixtures:</strong> Kaplan et al., <em>Scaling Laws for Neural Language Models</em> (<a href="https://arxiv.org/abs/2001.08361" target="_blank" rel="noopener noreferrer">arXiv:2001.08361</a>); Hoffmann et al., <em>Training Compute-Optimal LLMs (Chinchilla)</em> (<a href="https://arxiv.org/abs/2203.15556" target="_blank" rel="noopener noreferrer">arXiv:2203.15556</a>); Shukor et al., <em>Scaling Laws for Optimal Data Mixtures</em> (NeurIPS 2025); Sedova et al., <em>Scaling Laws for Mixture Pretraining Under Data Constraints</em> (<a href="https://arxiv.org/abs/2605.12715" target="_blank" rel="noopener noreferrer">arXiv:2605.12715</a>); Kang et al., <em>Demystifying Synthetic Data in LLM Pre-training</em> (<a href="https://arxiv.org/abs/2510.01631" target="_blank" rel="noopener noreferrer">arXiv:2510.01631</a>)</li>
+          <li><strong>Optimizers, Low Precision &amp; Mid-Training:</strong> Liu et al., <em>Muon is Scalable for LLM Training</em> (<a href="https://arxiv.org/abs/2502.16982" target="_blank" rel="noopener noreferrer">arXiv:2502.16982</a>); Khona et al., <em>SOAP, Muon, and Beyond</em> (<a href="https://arxiv.org/abs/2607.20548" target="_blank" rel="noopener noreferrer">arXiv:2607.20548</a>); Chmiel et al., <em>Pretraining LLMs with NVFP4</em> (<a href="https://arxiv.org/abs/2509.25149" target="_blank" rel="noopener noreferrer">arXiv:2509.25149</a>); Xu et al., <em>From 128K to 4M: Efficient Training of Ultra-Long Context LLM</em></li>
+        </ul>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <span>Esther Xin</span>
+    <a href="../">All notes</a>
+  </footer>
+</body>
+</html>

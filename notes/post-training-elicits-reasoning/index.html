@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Pretraining builds the raw capability. Post-training chooses which behaviors come to the surface—and the reward you design decides which ones win.">
+  <meta name="theme-color" content="#ffffff">
+  <title>Post-Training Elicits Reasoning, It Doesn&rsquo;t Teach It | LLM &amp; ML Notes | Esther Xin</title>
+  <link rel="canonical" href="https://ethxin0011.github.io/notes/post-training-elicits-reasoning/">
+  <link rel="stylesheet" href="../../styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="wordmark" href="../../">Home</a>
+    <nav aria-label="Main navigation">
+      <a href="../" aria-current="page">LLM &amp; ML Notes</a>
+      <a href="../../blogs/">Blogs</a>
+      <a href="../../#research">Research</a>
+      <a href="../../#engineering">Engineering</a>
+      <a href="../../#contact">Contact</a>
+    </nav>
+  </header>
+  <main id="main" class="blog-article">
+    <article>
+      <header class="article-masthead">
+        <a class="article-back" href="../"><span aria-hidden="true">&larr;</span> All notes</a>
+        <p class="eyebrow">Post-training &amp; RL</p>
+        <h1>Post-Training Elicits Reasoning, It Doesn&rsquo;t Teach It</h1>
+        <p class="article-byline">By Esther Xin</p>
+      </header>
+
+      <div class="article-body">
+        <p class="article-takeaway" style="margin-bottom: 24px;"><strong>Key takeaway:</strong> Pretraining builds the raw capability. Post-training chooses which behaviors come to the surface&mdash;and the reward you design decides which ones win.</p>
+
+        <p><strong>The core idea.</strong> Denny Zhou puts it simply: pretrained models can already reason, and RL (reinforcement learning) fine-tuning is the best way to draw that reasoning out. The catch is that those reasoning paths sit buried below the top of the model's output distribution&mdash;so standard greedy decoding misses them unless we search deeper or reshape the distribution through post-training. Post-training does not install brand-new skills from scratch. Instead, it surfaces the behaviors you want and makes them reliable.</p>
+
+        <section style="margin-top: 24px;">
+          <h2>Step 1: Imitate with SFT (Supervised Fine-Tuning)</h2>
+          <p>Every post-training pipeline starts here. The model trains on good answers using the exact same next-token loss from pretraining. Because the underlying ability is already there, just a few hundred clean examples can steer a strong model's behavior. However, SFT has two blind spots: the model never sees a bad answer to learn what to avoid, and training it on facts it doesn't already know can teach it to hallucinate&mdash;like inventing fake citations.</p>
+        </section>
+
+        <section>
+          <h2>Step 2: Judge with RLHF (Reinforcement Learning from Human Feedback)</h2>
+          <p>To fix SFT's blind spots, we move from imitating to judging. Humans are much better at comparing two answers than writing a perfect one from scratch, so raters rank outputs and the model learns from those scores. At this stage, the goal shifts from copying a text distribution to maximizing a reward, minus a KL (Kullback&ndash;Leibler) penalty that keeps the model from drifting too far from its starting point.</p>
+          <p>Once you decide to optimize for preferences or rewards, you have three main algorithms to choose from&mdash;each trading off memory, stability, and online exploration.</p>
+        </section>
+
+        <section>
+          <h2>PPO (Proximal Policy Optimization): The Classic Online Workhorse</h2>
+          <ul>
+            <li><strong>How it works:</strong> The model generates answers live during training. A reward model scores each completed response, while a separate critic (value model) estimates the expected reward at every single token. The "advantage" is simply how much better the final outcome was than what the critic predicted.</li>
+            <li><strong>The key idea:</strong> A clipped objective caps how much the model can change in one step, allowing sampled answers to be safely reused across multiple updates (evolving from policy gradient &rarr; TRPO &rarr; PPO).</li>
+            <li><strong>The cost:</strong> You have to keep four models in memory at once (policy, reference, reward, and critic), making PPO the heaviest and hardest method to tune.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>DPO (Direct Preference Optimization): Dropping the Loop for Simplicity</h2>
+          <ul>
+            <li><strong>How it works:</strong> If you remove constraints on the policy, the RLHF objective actually has a neat, closed-form mathematical solution. Solving for the reward and plugging it back in gives a direct loss on (prompt, chosen, rejected) pairs:<br>
+            <code>Loss = &minus;log &sigma;( &beta; &times; [ log(&pi;&theta;(y_w|x) / &pi;_ref(y_w|x)) &minus; log(&pi;&theta;(y_l|x) / &pi;_ref(y_l|x)) ] )</code><br>
+            Here, <code>y_w</code> is the preferred answer, <code>y_l</code> is the rejected one, and <code>&beta;</code> controls how tightly the model stays tethered to the reference (higher = closer).</li>
+            <li><strong>What the gradient does:</strong> It pushes up the probability of the preferred answer, pushes down the rejected one, and takes a bigger step whenever the model ranks the pair backward.</li>
+            <li><strong>What it drops:</strong> Both the reward model and the live generation loop disappear&mdash;training looks just like standard supervised learning.</li>
+            <li><strong>The catch:</strong> Because the loss only cares about the <em>gap</em> between the two answers, the probabilities of <em>both</em> answers often drop together (likelihood displacement), especially when the answers look similar. In one study, running DPO on refusal data caused a model's refusal rate to plunge from 74.4% to 33.4%. Plus, because DPO is completely offline, the model never learns from its own live mistakes.</li>
+            <li><strong>In practice:</strong> DPO was the backbone of Llama's preference tuning. Whether PPO or DPO wins depends heavily on your setup, though later DPO spin-offs like SimPO (Simple Preference Optimization) rarely move the needle much.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>GRPO (Group Relative Policy Optimization): Online Exploration Without the Critic</h2>
+          <ul>
+            <li><strong>How it works:</strong> Instead of relying on a heavy critic network, GRPO samples a whole group of answers to the exact same prompt and scores each one&mdash;either with a reward model or an automated verifier (like math answer checks or code unit tests). Each answer's advantage is simply its score minus the group's average&mdash;essentially grading on a curve.</li>
+            <li><strong>What it drops:</strong> It cuts out PPO's critic network, freeing up massive amounts of memory while keeping live, online exploration intact. DeepSeek famously used this to power its reasoning models.</li>
+            <li><strong>The cost:</strong> Generating multiple completions per prompt creates a steep sampling bill, and the model is only as smart as your reward signal or verifier.</li>
+            <li><strong>Known fixes:</strong> If every answer in a group gets the exact same score, the learning signal drops to zero. <strong>DAPO</strong> (Decoupled Clip and Dynamic sAmpling Policy Optimization) solves this by resampling flat groups and raising the upper clip to keep exploration alive. <strong>Dr. GRPO</strong> removes an unintended bias toward longer answers, while <strong>GSPO</strong> (Group Sequence Policy Optimization) scores ratios per sequence rather than per token to stabilize Mixture-of-Experts (MoE) training.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>Two Specialized Shortcuts: RLVR and OPD</h2>
+          <p>Beyond standard preference tuning, two related methods shine when you have specific feedback signals:</p>
+          <ul>
+            <li><strong>RLVR (Reinforcement Learning with Verifiable Rewards):</strong> Whenever an answer can be graded automatically by code, a rule-based program replaces the learned reward model, usually paired with GRPO. The catch? If your checker has loopholes, the model will quickly learn to game the test without actually solving the problem.</li>
+            <li><strong>OPD (On-Policy Distillation):</strong> Instead of waiting for a single score at the end of an answer, the student model generates its own responses while a stronger teacher model grades every single token. This provides a much denser learning signal, provided the teacher and student think in compatible ways.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>What Can Go Wrong in RL</h2>
+          <p>Even with the right algorithm, two classic failure modes lurk in post-training:</p>
+          <ul>
+            <li><strong>Over-optimization (Reward Hacking):</strong> Push too hard against a learned reward model, and the policy will exploit its flaws rather than genuinely improving. The KL penalty is your main guardrail here.</li>
+            <li><strong>Mode Collapse:</strong> Because RL only rewards getting a high score&mdash;not being diverse&mdash;the model's outputs can narrow down to a few repetitive templates, hurting calibration. Keeping exploration alive is especially critical on hard reasoning tasks.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>How They Fit Together: Everyday Guide &amp; Frontier Pipeline</h2>
+          <p>In practice, frontier models don't pick just one method&mdash;they combine all four because different tasks produce different kinds of feedback.</p>
+          <div class="article-table-wrap">
+            <table class="article-table article-table--wide">
+              <thead>
+                <tr>
+                  <th>Method</th>
+                  <th>Pipeline Order</th>
+                  <th>Everyday Analogy</th>
+                  <th>How It Learns</th>
+                  <th>Best For (Task Type)</th>
+                  <th>Biggest Trade-Off</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>DPO</td>
+                  <td>Stage 1 (Early polish)</td>
+                  <td>Studying graded flashcards</td>
+                  <td>Looks at pre-made pairs of "good vs. bad" answers and favors the better one.</td>
+                  <td>Everyday chat, tone, safety, and formatting using existing human/AI preference logs.</td>
+                  <td>Never practices on its own live mistakes (offline only).</td>
+                </tr>
+                <tr>
+                  <td>GRPO</td>
+                  <td>Stage 2 (Main RL &mdash; mixed)</td>
+                  <td>Practice tests graded on a curve</td>
+                  <td>Writes several answers to the same prompt, grades them, and learns from whichever beat the group average.</td>
+                  <td>Math, coding, logic, and tool use where an automated checker can verify right vs. wrong.</td>
+                  <td>Generating many practice answers per prompt takes extra compute.</td>
+                </tr>
+                <tr>
+                  <td>PPO</td>
+                  <td>Stage 2 (Main RL &mdash; mixed)</td>
+                  <td>Personal tutor + strict coach</td>
+                  <td>Writes answers live while a reward model scores the end result and a critic grades every word along the way.</td>
+                  <td>Creative writing &amp; open-ended advice where there is no single "right" answer.</td>
+                  <td>Most expensive and hardest to keep stable (runs four models at once).</td>
+                </tr>
+                <tr>
+                  <td>OPD</td>
+                  <td>Stage 3 (Final compression)</td>
+                  <td>Shadowing an expert mentor</td>
+                  <td>A smaller student writes live drafts while a smarter flagship teacher corrects every single word in real time.</td>
+                  <td>Shrinking a giant flagship into a fast, affordable daily model without losing smarts.</td>
+                  <td>You can only be as good as the teacher model you already have.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p style="margin-top: 16px;"><strong>How the Pipeline Actually Runs</strong><br>
+          Frontier models do not run these four methods as a rigid 1-to-4 waterfall; instead, they build a capable generalist model first and then compress it at the end:</p>
+          <ul>
+            <li><strong>Foundation Alignment (SFT &rarr; DPO):</strong> After pretraining, the model first learns basic instruction-following, safety, and polite conversational style. Offline <strong>DPO</strong> is fast and stable here, giving the model a clean, well-behaved starting point before expensive live RL begins.</li>
+            <li><strong>Mixed Online RL (GRPO + PPO together or in alternating stages):</strong> Once the baseline is solid, frontier labs run live reinforcement learning across a <strong>blended task mix</strong>&mdash;routing prompts to whichever grading signal fits best. Prompts with <strong>verifiable answers</strong> (math, code, tool use) are graded by automated checkers using <strong>GRPO</strong>, while prompts with <strong>subjective quality</strong> (creative writing, open-ended chat, nuanced advice) are graded by learned reward models using <strong>PPO</strong> (or reward-model-guided GRPO).</li>
+            <li><strong>Final Compression / Distilling to Daily Models (OPD):</strong> Once the giant flagship model finishes RL and reaches peak capability, labs use <strong>OPD</strong> as a separate downstream step to train smaller, faster sibling models&mdash;having the student generate live answers while the flagship teacher grades every token.</li>
+          </ul>
+          <p style="margin-top: 12px;"><strong><em>Still an open question:</em></strong> Does RL truly teach a model new reasoning paths, or does it just make existing solutions easier to sample? Several studies show RLVR mostly surfaces answers the base model could already reach, while others argue it can push beyond them.</p>
+        </section>
+
+        <section>
+          <h2>Bonus: Scaling Post-Training Efficiently with LoRA (Low-Rank Adaptation)</h2>
+          <p>You rarely need to update every weight in a massive model during post-training.</p>
+          <ul>
+            <li><strong>How it works:</strong> Freeze the base model and train a small, low-rank adapter (W + BA with rank r).</li>
+            <li><strong>Where to put it:</strong> While the original LoRA paper only adapted attention Q and V projections, newer findings show you should adapt <em>every</em> layer&mdash;especially the MLP and MoE layers.</li>
+            <li><strong>How much rank you need:</strong> Rank equals capacity. LoRA matches full fine-tuning right up until your dataset outgrows the adapter. Low ranks easily handle style and format; learning new facts takes higher rank; and RL needs almost none at all&mdash;even <strong>rank 1</strong> can match full fine-tuning.</li>
+            <li><strong>Tuning tips:</strong> Aim for a learning rate roughly <strong>10&times; higher</strong> than full fine-tuning, and watch out for very large batch sizes, where LoRA tends to fall behind.</li>
+          </ul>
+        </section>
+
+        <section style="margin-top: 26px;">
+          <h2>References</h2>
+          <p><strong>Lecture Deck &amp; Core Reasoning Foundations</strong></p>
+          <ul>
+            <li><strong>Stanford CS25 Lecture Slides:</strong> Denny Zhou, <em>Large Language Model Reasoning</em> (Stanford CS25, Spring 2025) &mdash; <a href="https://dennyzhou.github.io/LLM-Reasoning-Stanford-CS-25.pdf" target="_blank" rel="noopener noreferrer">Lecture PDF</a> | <a href="https://x.com/denny_zhou/status/1948499173986201915" target="_blank" rel="noopener noreferrer">X Summary Thread</a></li>
+            <li><strong>Chain-of-Thought Expressiveness:</strong> Zhiyuan Li, Hong Liu, Denny Zhou, &amp; Tengyu Ma, <em>Chain of Thought Empowers Transformers to Solve Inherently Serial Problems</em> (ICLR 2024) &mdash; <a href="https://arxiv.org/abs/2402.12875" target="_blank" rel="noopener noreferrer">arXiv:2402.12875</a></li>
+            <li><strong>CoT-Decoding Without Prompting:</strong> Xuezhi Wang &amp; Denny Zhou, <em>Chain-of-Thought Reasoning Without Prompting</em> (2024) &mdash; <a href="https://arxiv.org/abs/2402.10200" target="_blank" rel="noopener noreferrer">arXiv:2402.10200</a></li>
+          </ul>
+
+          <p style="margin-top: 14px;"><strong>Post-Training Algorithms (RLHF, PPO, DPO, GRPO &amp; Variants)</strong></p>
+          <ul>
+            <li><strong>RLHF for Language Models:</strong> Long Ouyang et al., <em>Training language models to follow instructions with human feedback</em> (InstructGPT, NeurIPS 2022) &mdash; <a href="https://arxiv.org/abs/2203.02155" target="_blank" rel="noopener noreferrer">arXiv:2203.02155</a></li>
+            <li><strong>PPO (Proximal Policy Optimization):</strong> John Schulman et al., <em>Proximal Policy Optimization Algorithms</em> (2017) &mdash; <a href="https://arxiv.org/abs/1707.06347" target="_blank" rel="noopener noreferrer">arXiv:1707.06347</a></li>
+            <li><strong>DPO (Direct Preference Optimization):</strong> Rafael Rafailov et al., <em>Direct Preference Optimization: Your Language Model is Secretly a Reward Model</em> (NeurIPS 2023) &mdash; <a href="https://arxiv.org/abs/2305.18290" target="_blank" rel="noopener noreferrer">arXiv:2305.18290</a></li>
+            <li><strong>SimPO:</strong> Yu Meng et al., <em>SimPO: Simple Preference Optimization with a Reference-Free Reward</em> (NeurIPS 2024) &mdash; <a href="https://arxiv.org/abs/2405.14734" target="_blank" rel="noopener noreferrer">arXiv:2405.14734</a></li>
+            <li><strong>GRPO (Group Relative Policy Optimization):</strong> Zhihong Shao et al., <em>DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models</em> (2024) &mdash; <a href="https://arxiv.org/abs/2402.03300" target="_blank" rel="noopener noreferrer">arXiv:2402.03300</a></li>
+            <li><strong>RLVR &amp; DeepSeek-R1:</strong> DeepSeek-AI, <em>DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning</em> (2025) &mdash; <a href="https://arxiv.org/abs/2501.12948" target="_blank" rel="noopener noreferrer">arXiv:2501.12948</a></li>
+            <li><strong>DAPO:</strong> Qiying Yu et al., <em>DAPO: An Open-Source LLM Reinforcement Learning System at Scale</em> (2025) &mdash; <a href="https://arxiv.org/abs/2503.14476" target="_blank" rel="noopener noreferrer">arXiv:2503.14476</a></li>
+            <li><strong>Dr. GRPO:</strong> Zichen Liu et al., <em>Understanding R1-Zero-Like Training: A Critical Perspective</em> (2025) &mdash; <a href="https://arxiv.org/abs/2503.20783" target="_blank" rel="noopener noreferrer">arXiv:2503.20783</a></li>
+            <li><strong>GSPO:</strong> Chujie Zheng et al., <em>Group Sequence Policy Optimization</em> (2025) &mdash; <a href="https://arxiv.org/abs/2507.18071" target="_blank" rel="noopener noreferrer">arXiv:2507.18071</a></li>
+          </ul>
+
+          <p style="margin-top: 14px;"><strong>Distillation, RL Dynamics &amp; Parameter-Efficient Tuning</strong></p>
+          <ul>
+            <li><strong>OPD (On-Policy Distillation):</strong> Rishabh Agarwal et al., <em>On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes</em> (ICLR 2024) &mdash; <a href="https://arxiv.org/abs/2306.13649" target="_blank" rel="noopener noreferrer">arXiv:2306.13649</a></li>
+            <li><strong>Does RLVR Add New Reasoning?:</strong> Yang Yue et al., <em>Does Reinforcement Learning Really Incentivize Reasoning Capacity in LLMs Beyond the Base Model?</em> (2025) &mdash; <a href="https://arxiv.org/abs/2504.13837" target="_blank" rel="noopener noreferrer">arXiv:2504.13837</a></li>
+            <li><strong>LoRA:</strong> Edward J. Hu et al., <em>LoRA: Low-Rank Adaptation of Large Language Models</em> (ICLR 2022) &mdash; <a href="https://arxiv.org/abs/2106.09685" target="_blank" rel="noopener noreferrer">arXiv:2106.09685</a></li>
+            <li><strong>LoRA Without Regret (All Layers &amp; Rank Scaling):</strong> John Schulman &amp; Thinking Machines Lab, <em>LoRA Without Regret</em> (2025) &mdash; <a href="https://thinkingmachines.ai/blog/lora" target="_blank" rel="noopener noreferrer">thinkingmachines.ai/blog/lora</a></li>
+          </ul>
+        </section>
+      </div>
+    </article>
+  </main>
+  <footer>
+    <span>Esther Xin</span>
+    <a href="../">All notes</a>
+  </footer>
+</body>
+</html>

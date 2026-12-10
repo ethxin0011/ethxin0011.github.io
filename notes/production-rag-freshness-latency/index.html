@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Production RAG Is a Freshness and Latency Problem — Esther Xin</title>
+  <meta name="description" content="In production, the vector index, knowledge graph, and caches all go stale—and every freshness fix has to fit inside a strict latency budget." />
+  <link rel="stylesheet" href="../../styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <a class="wordmark" href="../../">Home</a>
+    <nav aria-label="Main navigation">
+      <a href="../" aria-current="page">LLM &amp; ML Notes</a>
+      <a href="../../blogs/">Blogs</a>
+      <a href="../../#research">Research</a>
+      <a href="../../#engineering">Engineering</a>
+      <a href="../../#contact">Contact</a>
+    </nav>
+  </header>
+
+  <main class="article-shell">
+    <div class="article-crumb"><a href="../">&larr; All notes</a></div>
+
+    <article class="article">
+      <header class="article-header">
+        <span class="article-kicker">RAG &amp; Inference</span>
+        <h1>Production RAG Is a Freshness and Latency Problem</h1>
+        <div class="article-byline">By Esther Xin</div>
+      </header>
+
+      <div class="article-body">
+        <div class="article-callout">
+          <strong>Key takeaway:</strong> In production, the vector index, knowledge graph, and caches all go stale&mdash;and every freshness fix has to fit inside a strict latency budget.
+        </div>
+
+        <p><strong>The core idea.</strong> A RAG (Retrieval-Augmented Generation) demo works with one user and static documents. In production the documents keep changing and thousands of people ask at once, so the hard parts are keeping knowledge current and answers fast. Follow one question through the system: find the right text, verify it is still true, pack the prompt smartly, and generate fast on shared GPUs.</p>
+
+        <ul>
+          <li><em>Quick concept:</em> <strong>RAG (Retrieval-Augmented Generation)</strong> &mdash; Injecting external retrieved facts into an LLM's prompt at query time so answers stay grounded in up-to-date, verifiable sources without retraining weights.</li>
+        </ul>
+
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Stage</th>
+                <th>Core Goal</th>
+                <th>Production Solution</th>
+                <th>Watch Out For</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. Retrieve</strong></td>
+                <td>Find the exact passage</td>
+                <td>BM25 + Dense &rarr; RRF &rarr; Cross-Encoder; agentic search on hard queries</td>
+                <td>Dense-only search misses exact IDs/codes</td>
+              </tr>
+              <tr>
+                <td><strong>2. Index Sync</strong></td>
+                <td>Keep vectors current</td>
+                <td>CDC incremental upserts + shadow index for model upgrades</td>
+                <td>HNSW soft-delete tombstones bloating RAM</td>
+              </tr>
+              <tr>
+                <td><strong>3. Time Rank</strong></td>
+                <td>Prioritize valid data</td>
+                <td>Exponential decay (<code>sim &middot; e<sup>&minus;&lambda;&middot;age</sup></code>) + validity date filters</td>
+                <td>Decaying timeless definitions; ignoring amended versions</td>
+              </tr>
+              <tr>
+                <td><strong>4. Graph Sync</strong></td>
+                <td>Track multi-hop relations</td>
+                <td>Incremental bi-temporal edges (valid + ingested time) + live APIs</td>
+                <td>Full graph rebuilds (100&times; token cost) &amp; stale deletes</td>
+              </tr>
+              <tr>
+                <td><strong>5. Prompt Pack</strong></td>
+                <td>Ground &amp; format output</td>
+                <td>RAG for changing facts; SFT for format/style; static prefix first</td>
+                <td>Wrong few-shot labels overriding large LLMs</td>
+              </tr>
+              <tr>
+                <td><strong>6. Fast Serve</strong></td>
+                <td>Cut TTFT &amp; TPOT</td>
+                <td>Prefix routing (&minus;77% TTFT), vLLM PagedAttention, prefill/decode split</td>
+                <td>Loose semantic caches serving stale/wrong answers</td>
+              </tr>
+              <tr>
+                <td><strong>7. GPU Share</strong></td>
+                <td>Protect live SLOs</td>
+                <td>Inference priority + preemptible QLoRA, Multi-LoRA, MIG isolation</td>
+                <td>MoE adapter memory spikes &amp; training starving traffic</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>Step 1: Find the right text &mdash; hybrid search plus reranking</h2>
+        <p>Freshness and speed mean nothing if retrieval pulls the wrong passage. Today's production baseline is multi-stage hybrid search: <strong>BM25</strong> keyword search catches exact identifiers (product codes, error strings), dense vector search captures semantic meaning, <strong>Reciprocal Rank Fusion (RRF)</strong> merges both ranked lists, and a <strong>cross-encoder reranker</strong> scores only a small top-k. In a 2026 financial-document benchmark, hybrid search plus reranking beat every single-stage method&mdash;and plain BM25 outperformed dense vector search alone.</p>
+        <ul>
+          <li><strong>Agentic retrieval:</strong> The LLM decides what to search and whether to iterate. One study showed an agent using <em>only</em> keyword search reached &gt;90% of classic RAG's accuracy with zero vector database to maintain&mdash;trading extra tokens and round trips for fresher answers on hard queries.</li>
+          <li><em>Quick concept:</em> <strong>BM25 (Best Matching 25)</strong> &mdash; A probabilistic sparse keyword-ranking algorithm based on term frequency and inverse document frequency (TF-IDF) that excels at exact lexical matches.</li>
+          <li><em>Quick concept:</em> <strong>RRF (Reciprocal Rank Fusion)</strong> &mdash; A score-free rank aggregation formula (&sum; 1 / (k + rank)) that combines keyword and vector search lists without needing calibrated similarity scores.</li>
+          <li><em>Quick concept:</em> <strong>Bi-Encoder vs. Cross-Encoder</strong> &mdash; A bi-encoder embeds query and document separately for fast ANN lookup, while a cross-encoder reads query + document jointly with full self-attention for high-accuracy reranking on a small top-k.</li>
+        </ul>
+
+        <h2>Step 2: Keep the index true &mdash; treat the vector store like a database</h2>
+        <p>Stale answers usually start before ranking: the source changed and the index didn't. Stream document mutations from the source via <strong>Change Data Capture (CDC)</strong>, re-embed only changed chunks, and upsert. Deletes in graph-based ANN indexes like <strong>HNSW</strong> are soft&mdash;vectors are marked with a <strong>tombstone</strong> and reclaimed only during compaction or index rebuilds. When upgrading your embedding model, never overwrite in place: build a <strong>shadow index</strong> in parallel and cut over atomically.</p>
+        <ul>
+          <li><em>Quick concept:</em> <strong>CDC (Change Data Capture)</strong> &mdash; Capturing row- or document-level inserts, updates, and deletes from a source database log in real time to trigger incremental re-embedding.</li>
+          <li><em>Quick concept:</em> <strong>HNSW (Hierarchical Navigable Small World)</strong> &mdash; A multi-layer proximity graph index for fast approximate nearest-neighbor (ANN) vector search where deletions use soft tombstones until background compaction.</li>
+          <li><em>Quick concept:</em> <strong>Shadow Index</strong> &mdash; A parallel vector index built with a new embedding model or schema so traffic can switch over cleanly with zero downtime.</li>
+        </ul>
+
+        <h2>Step 3: Rank by time &mdash; exponential decay and validity windows</h2>
+        <p>The simplest place to enforce freshness is at ranking time, not inside the embedding. Store a timestamp with every chunk, retrieve candidates by semantic similarity, and rerank with exponential time decay:</p>
+        <p><code>score = similarity &times; exp(&minus;&lambda; &times; age), &nbsp; &lambda; = ln(2) / half-life</code></p>
+        <p>Set the half-life by domain (days for news, years for policies) and apply hard metadata date filters where needed. Watch two traps:</p>
+        <ul>
+          <li><strong>Newest isn't always right:</strong> Amended laws and policies create near-identical versions; store <strong>validity date ranges</strong> (<code>valid_from</code>, <code>valid_to</code>) and filter for the version valid at the time the question asks about.</li>
+          <li><strong>Not everything should decay:</strong> A static definition doesn't age like a stock price&mdash;apply decay by document type, and never let recency outrank relevance.</li>
+          <li><em>Quick concept:</em> <strong>Time-Aware Retrieval (e.g., Re3, ACL 2026)</strong> &mdash; Encoding temporal metadata directly alongside text representations so the retriever filters out superseded versions before ranking.</li>
+        </ul>
+
+        <h2>Step 4: Keep a knowledge graph current &mdash; incremental bi-temporal streams</h2>
+        <p>For multi-hop questions across entities, treat graph updates as an incremental stream rather than full corpus rebuilds. Extract new entities/relations on change, link them to existing nodes, and refresh derived community summaries <em>only</em> for mutated subgraphs.</p>
+        <ul>
+          <li><strong>Bi-temporal modeling:</strong> Give every edge two timestamps&mdash;<strong>valid time</strong> (when the fact was true in the real world) and <strong>transaction time</strong> (when the system ingested it). When a new fact contradicts an old one, close the old edge's validity window instead of overwriting it.</li>
+          <li><strong>Speed, live APIs, deletes &amp; budget:</strong> Keep a fast hot layer for recent facts merged into the main graph in batches; call live source APIs directly for real-time prices/status; explicitly purge edges when source documents are withdrawn; and budget carefully, because LLM graph extraction and global graph queries can consume 100&times; more tokens than standard RAG.</li>
+          <li><em>Quick concept:</em> <strong>Bi-Temporal Knowledge Graph</strong> &mdash; A graph schema tracking both real-world validity time and system ingestion time on every fact edge, enabling point-in-time historical queries without destructive overwrites.</li>
+        </ul>
+
+        <h2>Step 5: Decide what goes in the prompt &mdash; retrieval vs. fine-tuning vs. long context</h2>
+        <ul>
+          <li><strong>Why few-shot works:</strong> Worked examples rarely teach new facts; they activate skills already learned in pretraining and define output format. While smaller models rely mostly on format and label space (Min et al.), larger models learn input-to-label mappings strongly enough to override pretraining&mdash;meaning wrong few-shot labels <em>will</em> mislead a frontier model.</li>
+          <li><strong>Retrieve facts, fine-tune behavior:</strong> In controlled studies, RAG beats fine-tuning at injecting both new and existing knowledge. Use RAG for changing or citable facts; use fine-tuning for strict formatting, domain style, reliable tool use, or replacing bulky prompts to cut latency&mdash;or combine both by fine-tuning the model to ignore noisy retrieved chunks.</li>
+          <li><strong>Long context:</strong> If your corpus is small and static, stuffing all of it into a prefix-cached long prompt can beat RAG on quality, though at much higher compute cost per query.</li>
+          <li><em>Quick concept:</em> <strong>In-Context Learning (ICL)</strong> &mdash; Guiding model behavior at inference time via prompt demonstrations without updating weights, where large models actively follow input-label mappings.</li>
+        </ul>
+
+        <h2>Step 6: Cut latency under high concurrency &mdash; optimize both clocks</h2>
+        <p>Inference latency is governed by two clocks: <strong>TTFT (Time To First Token)</strong>, set by prompt prefill, and <strong>TPOT (Time Per Output Token)</strong>, set by autoregressive decode. Because RAG prompts are long, <strong>TTFT</strong> usually hurts first.</p>
+        <ul>
+          <li><strong>Retrieval &amp; Caching:</strong> Tune HNSW search parameters (<code>efSearch</code>), run keyword search, vector search, and tool calls in parallel, rerank only a small top-k, and cache embeddings and exact queries. Guard semantic caches with strict similarity thresholds and TTLs so &ldquo;close&rdquo; questions don't return wrong or stale answers.</li>
+          <li><strong>Prompt &amp; Generation:</strong> Place static instructions and few-shot examples <em>first</em> and dynamic retrieved chunks <em>last</em> so <strong>KV prefix caching</strong> reuses prefill work. Combine <strong>continuous batching</strong> and <strong>PagedAttention</strong> (vLLM), quantization, streaming, small-model routing, and hard caps on agent loops.</li>
+          <li><strong>Fleet &amp; Speculative Decoding:</strong> Use <strong>prefix-aware routing</strong> so identical prefixes hit the same GPU replica (cutting median TTFT by up to 77%), and <strong>disaggregate prefill and decode</strong> onto separate GPU pools so long RAG prefills don't stall token streaming. Use speculative decoding (EAGLE-3) selectively on low-to-medium load and verify real acceptance rates under traffic.</li>
+          <li><em>Quick concept:</em> <strong>TTFT vs. TPOT</strong> &mdash; Time To First Token measures prefill latency (dominated by prompt length), whereas Time Per Output Token measures per-token decode latency (dominated by KV-cache memory bandwidth).</li>
+          <li><em>Quick concept:</em> <strong>Prefill-Decode Disaggregation</strong> &mdash; Splitting prompt processing (compute-bound prefill) and token generation (memory-bandwidth-bound decode) onto separate GPU pools so long RAG prompts never cause decode stalls.</li>
+        </ul>
+
+        <h2>Step 7: Share limited GPUs between inference and fine-tuning</h2>
+        <p>Live user traffic has strict SLOs, so inference always gets priority. Run <strong>LoRA / QLoRA</strong> fine-tuning as preemptible off-peak jobs with frequent checkpoints, or isolate capacity using hardware <strong>MIG (Multi-Instance GPU)</strong> partitions and queue-depth autoscaling. In serving and training, share one frozen base backbone across many task adapters (<strong>multi-LoRA serving</strong>), watching extra adapter memory overhead on MoE models.</p>
+        <ul>
+          <li><em>Quick concept:</em> <strong>Multi-LoRA Serving</strong> &mdash; Hosting dozens of lightweight Low-Rank Adaptation (LoRA) adapters on top of a single shared frozen base model in GPU memory to serve many customized variants without duplicating backbone weights.</li>
+          <li><em>Quick concept:</em> <strong>MIG (Multi-Instance GPU)</strong> &mdash; NVIDIA hardware partitioning that splits a single physical GPU into isolated compute and memory instances so background training cannot cause tail-latency spikes for live inference.</li>
+        </ul>
+
+        <h2>References</h2>
+        <ul>
+          <li><strong>RAG &amp; Hybrid/Agentic Retrieval:</strong> Lewis et al., <em>Retrieval-Augmented Generation</em> (2020) &mdash; <a href="https://arxiv.org/abs/2005.11401" target="_blank" rel="noopener noreferrer">arxiv.org/abs/2005.11401</a>; Akarsu et al., <em>From BM25 to Corrective RAG</em> (2026) &mdash; <a href="https://arxiv.org/abs/2604.01733" target="_blank" rel="noopener noreferrer">arxiv.org/abs/2604.01733</a>; Subramanian et al., <em>Keyword Search Is All You Need</em> (2025) &mdash; <a href="https://arxiv.org/abs/2602.23368" target="_blank" rel="noopener noreferrer">arxiv.org/abs/2602.23368</a></li>
+          <li><strong>Temporal RAG &amp; Knowledge Graphs:</strong> Nam et al., <em>TimelyRAG</em> (EMNLP Findings 2026) &mdash; <a href="https://aclanthology.org/2026.findings-emnlp.398" target="_blank" rel="noopener noreferrer">aclanthology.org/2026.findings-emnlp.398</a>; Cao et al., <em>Re3</em> (ACL 2026) &mdash; <a href="https://aclanthology.org/2026.acl-long.1180" target="_blank" rel="noopener noreferrer">aclanthology.org/2026.acl-long.1180</a>; Rasmussen et al., <em>Zep / Graphiti</em> (2025) &mdash; <a href="https://arxiv.org/abs/2501.13956" target="_blank" rel="noopener noreferrer">arxiv.org/abs/2501.13956</a></li>
+          <li><strong>In-Context Learning, RAG vs. Fine-Tuning &amp; Long Context:</strong> Min et al., <em>Rethinking the Role of Demonstrations</em> (2022) &mdash; <a href="https://arxiv.org/abs/2202.12837" target="_blank" rel="noopener noreferrer">arxiv.org/abs/2202.12837</a>; Wei et al., <em>Larger Language Models Do In-Context Learning Differently</em> (2023) &mdash; <a href="https://arxiv.org/abs/2303.03846" target="_blank" rel="noopener noreferrer">arxiv.org/abs/2303.03846</a>; Zhou, <em>LLM Reasoning</em> (Stanford CS25, 2025); Ovadia et al., <em>Fine-Tuning or Retrieval?</em> (EMNLP 2024) &mdash; <a href="https://arxiv.org/abs/2312.05934" target="_blank" rel="noopener noreferrer">arxiv.org/abs/2312.05934</a>; Li et al., <em>RAG or Long-Context LLMs?</em> (EMNLP 2024); Lee et al., <em>Finetune-RAG</em> (2025) &mdash; <a href="https://arxiv.org/abs/2505.10792" target="_blank" rel="noopener noreferrer">arxiv.org/abs/2505.10792</a></li>
+          <li><strong>Serving, KV Cache &amp; Shared Multi-LoRA:</strong> Kwon et al., <em>vLLM / PagedAttention</em> (2023) &mdash; <a href="https://arxiv.org/abs/2309.06180" target="_blank" rel="noopener noreferrer">arxiv.org/abs/2309.06180</a>; Chen et al., <em>InfiniLoRA</em> (2026) &mdash; <a href="https://arxiv.org/abs/2604.07173" target="_blank" rel="noopener noreferrer">arxiv.org/abs/2604.07173</a>; Li et al., <em>tLoRA</em> (2026) &mdash; <a href="https://arxiv.org/abs/2602.07263" target="_blank" rel="noopener noreferrer">arxiv.org/abs/2602.07263</a></li>
+        </ul>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <span>Esther Xin</span>
+    <a href="../">All notes</a>
+  </footer>
+</body>
+</html>

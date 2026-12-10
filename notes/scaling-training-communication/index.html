@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Adding GPUs adds raw compute, but every way of splitting a model adds network traffic—great distributed training keeps math ahead of communication.">
+  <meta name="theme-color" content="#ffffff">
+  <title>Scaling Training Is a Communication Problem | LLM &amp; ML Notes | Esther Xin</title>
+  <link rel="canonical" href="https://ethxin0011.github.io/notes/scaling-training-communication/">
+  <link rel="stylesheet" href="../../styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="wordmark" href="../../">Home</a>
+    <nav aria-label="Main navigation">
+      <a href="../" aria-current="page">LLM &amp; ML Notes</a>
+      <a href="../../blogs/">Blogs</a>
+      <a href="../../#research">Research</a>
+      <a href="../../#engineering">Engineering</a>
+      <a href="../../#contact">Contact</a>
+    </nav>
+  </header>
+  <main id="main" class="blog-article">
+    <article>
+      <header class="article-masthead">
+        <a class="article-back" href="../"><span aria-hidden="true">&larr;</span> All notes</a>
+        <p class="eyebrow">Distributed training</p>
+        <h1>Scaling Training Is a Communication Problem</h1>
+        <p class="article-byline">By Esther Xin</p>
+      </header>
+
+      <div class="article-body">
+        <p class="article-takeaway" style="margin-bottom: 24px;"><strong>Key takeaway:</strong> Adding GPUs adds raw compute, but every way of splitting a model adds network traffic&mdash;great distributed training is about keeping math ahead of communication (compute-bound, not communication-bound) by sending as little as possible over the slowest links.</p>
+
+        <p><strong>The core idea.</strong> Every parallelism strategy answers one simple question: <em>what piece of the workload do you split across chips, and what do those chips then have to tell each other?</em> In <em>How to Scale Your Model</em>, Google DeepMind frames this as <strong>a race between math time</strong> (T_math) and <strong>network transfer time</strong> (T_comms): as long as you can hide communication behind matrix multiplies, adding more chips gives you linear speedups (<strong>strong scaling</strong>). <strong><em>Once network transfers take longer than the math</em></strong>, you become <strong>communication-bound</strong> and extra chips sit waiting.</p>
+        <p style="margin-top: 10px;">As models scale from one chip to tens of thousands, frontier stacks layer five distinct splits&mdash;often called <strong>5D Parallelism</strong>&mdash;each targeting a different memory or bandwidth bottleneck.</p>
+
+        <figure class="article-diagram" style="margin-top: 20px;">
+          <a href="../../assets/notes/post1-image1.jpeg" target="_blank" rel="noopener" aria-label="Open full-size 5D parallelism diagram (opens in a new tab)">
+            <img src="../../assets/notes/post1-image1.jpeg" alt="Diagram illustrating the five parallelism strategies (DP/FSDP, TP/SP, PP, CP, EP) and how they split compute and communication." width="1200" height="677">
+          </a>
+          <figcaption><em>Note that "Steps 1 to 5" above are a design progression, <strong>not a chronological timeline</strong> (discussed below in &ldquo;How Frontier Models Run All 5 Simultaneously&rdquo;).</em></figcaption>
+        </figure>
+
+        <section>
+          <h2>Step 1: Split the data with DP (Data Parallelism)</h2>
+          <p>When a model fits on a single chip, every device holds a complete copy of the model and processes a different slice of each batch. The forward pass needs zero communication; before updating weights, the chips average their gradients via an <strong>all-reduce</strong>.</p>
+          <ul>
+            <li><strong>How PyTorch does it:</strong> <strong>DDP</strong> (DistributedDataParallel) runs one process per GPU, groups gradients into buckets (25 MiB by default), and starts all-reducing each bucket the moment it is ready&mdash;overlapping network transfer with the rest of backpropagation. (The legacy DataParallel used a single process and funneled everything through GPU 0.)</li>
+            <li><strong>The two bottlenecks:</strong> First, with ring all-reduce, each device sends and receives roughly 2&times; the gradient size per step (2(N&minus;1)/N). Because compute scales with per-chip batch size while weight gradients stay fixed, DP becomes communication-bound if your per-device batch size drops below the network's arithmetic intensity (Compute / Bandwidth). Second, training in bf16 weights (2 bytes) with fp32 Adam states (8 bytes for master weights + momentum/variance) costs <strong>10 bytes per parameter</strong> before activations&mdash;meaning pure DP hits a VRAM wall around ~8&ndash;9B parameters on an 80&ndash;96 GB chip.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>Step 2: When one copy doesn't fit, shard it with ZeRO or FSDP</h2>
+          <p>Instead of replicating that 10&times; parameter footprint on every device, <strong>ZeRO</strong> (Zero Redundancy Optimizer) slices the duplicates across data-parallel ranks in three stages: <strong>Stage 1</strong> shards optimizer states, <strong>Stage 2</strong> adds gradients, and <strong>Stage 3</strong> adds model weights.</p>
+          <ul>
+            <li><strong>In practice:</strong> PyTorch's <strong>FSDP2</strong> (which replaced the now-deprecated FSDP1) and <strong>Megatron-FSDP</strong> implement Stage 3 sharding. Remember that an all-reduce is just an <strong>all-gather</strong> plus a <strong>reduce-scatter</strong>&mdash;so Stages 1 and 2 have virtually the same communication cost as plain DP. Stage 3 trades a bit more traffic for massive memory savings: each layer's weights are all-gathered right before use and discarded right after, costing about 1.5&times; the traffic of plain DP while keeping the exact same compute-to-communication threshold.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>Step 3: When a single layer is too wide&mdash;or batch size is too small&mdash;split it with TP (Tensor Parallelism)</h2>
+          <p>Data parallelism and FSDP hit a wall when you want to throw thousands of chips at a fixed global batch size (dictated by scaling laws, where giant batches give diminishing returns): shrink the per-chip batch size too far, and FSDP becomes communication-bound. <strong>TP</strong> solves this by slicing individual weight matrices across chips (Megatron-style). In self-attention with TP = 2, the split happens by heads:</p>
+          <ul>
+            <li>The <strong>QKV projection</strong> is column-parallel: each chip holds half the heads and computes attention locally with zero communication.</li>
+            <li>The <strong>output projection</strong> is row-parallel: each chip produces a partial sum, and a single <strong>all-reduce</strong> combines them.</li>
+          </ul>
+          <p style="margin-top: 10px;">Adding <strong>SP (Sequence Parallelism)</strong> turns each all-reduce into a reduce-scatter plus an all-gather&mdash;keeping the exact same network volume while sharding LayerNorm and dropout activations to save memory. (With GQA, your KV heads must divide evenly across your TP chips.)</p>
+          <ul>
+            <li><strong>The key contrast (Weights vs. Activations):</strong> <strong>FSDP moves weights</strong>, so it breaks when per-chip batch size gets too small; <strong>TP moves activations</strong>, so its cost is <em>independent of batch size</em> and breaks only when you slice a layer too thin (typically capping TP around <strong>8&ndash;16 chips</strong>). Combining <strong>FSDP + TP</strong> shrinks both transfers at once&mdash;dropping the minimum per-chip batch size by roughly 8&times; (e.g., from ~850 down to ~100 tokens on TPU v5p). Because TP communicates inside <em>every layer</em>, keep it inside one node/slice over ultra-fast links like NVLink or TPU ICI.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>Step 4: When one node isn't enough, add PP (Pipeline Parallelism)</h2>
+          <p>To scale across slower inter-node links without paying TP's per-layer tax, <strong>PP</strong> assigns consecutive blocks of layers to different devices and only passes activations at stage boundaries.</p>
+          <ul>
+            <li><strong>The catch (Pipeline Bubbles):</strong> Chips sit idle waiting for upstream stages to finish. With p stages and m micro-batches, the idle bubble fraction is (p &minus; 1)/m, forcing you to push many micro-batches per step.</li>
+            <li><strong>Modern schedules:</strong> Interleaved 1F1B shrinks the bubble by looping through smaller layer chunks, while <strong>DualPipe</strong> (popularized by DeepSeek-V3) feeds micro-batches from <em>both</em> ends of the pipeline simultaneously&mdash;overlapping forward and backward communication with compute to cut idle bubbles down to a sliver.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>Step 5: Two newer splits for long contexts and MoE (5D Parallelism)</h2>
+          <p>Modern frontier models hit two extra walls that classic 3D parallelism (DP + TP + PP) can't solve alone:</p>
+          <ul>
+            <li><strong>CP (Context Parallelism):</strong> Splits the token sequence itself across chips for long contexts (8K to 1M+ tokens). Unlike SP (which only shards non-attention activations), CP shards the entire sequence across attention. Using <strong>Ring Attention</strong>, devices pass Key-Value (KV) blocks around a ring peer-to-peer while overlapping transfers with FlashAttention's online softmax&mdash;often using <strong>Zig-Zag chunking</strong> so causal masks don't leave later chips doing all the work.</li>
+            <li><strong>EP (Expert Parallelism):</strong> Places different experts of an MoE (Mixture-of-Experts) model on separate chips. Every MoE layer runs an <strong>all-to-all</strong> dispatch to route tokens to their chosen experts and bring results back. Untuned, all-to-all traffic can eat 45&ndash;60% of a training step. Frontier stacks solve this by overlapping all-to-all transfers with 1F1B pipeline compute (DeepEP / HybridEP), grouping correlated experts onto the same chip, or concentrating routed experts into fewer layers.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>Quick-Reference Guide: The 5 Ways to Split Training</h2>
+          <div class="article-table-wrap">
+            <table class="article-table article-table--wide">
+              <thead>
+                <tr>
+                  <th>Strategy</th>
+                  <th>What It Splits (Moves)</th>
+                  <th>Main Communication</th>
+                  <th>Best Link / Scope</th>
+                  <th>When It Bottlenecks</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>DP / FSDP2</td>
+                  <td>Data batches (moves weights in FSDP)</td>
+                  <td>All-reduce (or all-gather + reduce-scatter)</td>
+                  <td>Across nodes / pods (Ethernet / IB / DCN)</td>
+                  <td>Per-chip batch size is too small (B/X &lt; Compute/Bandwidth).</td>
+                </tr>
+                <tr>
+                  <td>TP (+ SP)</td>
+                  <td>Matrix widths / heads (moves activations)</td>
+                  <td>All-reduce (or reduce-scatter + all-gather) every layer</td>
+                  <td>Inside one node / ICI slice (NVLink)</td>
+                  <td>Sliced too wide (TP &gt; 8&ndash;16), regardless of batch size.</td>
+                </tr>
+                <tr>
+                  <td>PP</td>
+                  <td>Model depth (layers)</td>
+                  <td>Point-to-point activations at stage boundaries</td>
+                  <td>Across nodes</td>
+                  <td>Too few micro-batches ((p &minus; 1)/m pipeline bubble).</td>
+                </tr>
+                <tr>
+                  <td>CP</td>
+                  <td>Sequence length (tokens)</td>
+                  <td>Ring KV passing or KV all-gather</td>
+                  <td>Fast intra/inter-node links</td>
+                  <td>Sequence chunk per chip is too short to hide KV transfers.</td>
+                </tr>
+                <tr>
+                  <td>EP</td>
+                  <td>MoE experts</td>
+                  <td>All-to-all token dispatch &amp; combine</td>
+                  <td>Intra-node NVLink or fast IB</td>
+                  <td>Routing imbalance or unhidden all-to-all network latency.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section>
+          <h2>How Frontier Models Run All 5 Simultaneously</h2>
+          <p>Note that "Steps 1 to 5" above are a design progression, <strong>not a chronological timeline</strong>. On a frontier cluster (say, 32,768 GPUs), <strong>DP/FSDP, TP, PP, CP, and EP all run at the exact same time</strong> on every single training step as nested boxes mapped to physical wire speed:</p>
+          <ul>
+            <li><strong>Innermost Box (Fastest Intra-Node NVLink / NVSwitch):</strong> <strong>TP (+ SP)</strong> and <strong>EP</strong> live here because they communicate inside every layer.</li>
+            <li><strong>Middle Box (Fast Rack / Pod InfiniBand):</strong> <strong>CP</strong> passes KV blocks around a ring for long contexts, while <strong>PP</strong> splits the model's layers vertically across nodes.</li>
+            <li><strong>Outermost Box (Cluster-Wide):</strong> <strong>DP + FSDP</strong> wraps the entire multi-node replica (TP &times; CP &times; PP), feeding each replica a different data slice and syncing gradients once per step.</li>
+          </ul>
+          <p style="margin-top: 12px;"><em>Example 32,768-GPU Frontier Layout:</em></p>
+          <ul>
+            <li><strong>Dense layers:</strong> TP = 8 (within a node) &times; CP = 4 (long context) &times; PP = 8 (across nodes) &times; DP/FSDP = 128 replicas = <strong>32,768 GPUs</strong>.</li>
+            <li><strong>MoE layers:</strong> Those same TP &times; CP GPUs switch roles to EP = 32 (routing tokens across experts) while keeping PP = 8 and DP = 128.<br><em>(What does change over time is the ratio: early pretraining on 4K&ndash;8K tokens sets CP = 1 for maximum DP throughput, while mid-training dials up CP = 8&ndash;16 to handle 128K&ndash;1M+ context windows.)</em></li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>How to Combine Them in Practice</h2>
+          <p>Both NVIDIA and Google DeepMind's scaling guides converge on the same rule: <strong>maximize Data Parallelism, and use as little model splitting as you can get away with.</strong></p>
+          <ul>
+            <li><strong>Fits on one chip:</strong> Use <strong>DDP</strong>.</li>
+            <li><strong>Outgrows one chip's VRAM (&gt;10&times; param bytes):</strong> Add <strong>FSDP2</strong> (or ZeRO-1/2/3).</li>
+            <li><strong>Layers are too wide&mdash;or global batch size is too small for pure FSDP:</strong> Add <strong>TP + SP</strong> inside a single NVLink node or ICI mesh.</li>
+            <li><strong>Model is too deep for one fast domain:</strong> Add <strong>PP</strong> across nodes (or pure DP across pods if per-pod batch size exceeds the DCN threshold).</li>
+            <li><strong>Long sequences or MoE:</strong> Layer on <strong>CP</strong> for long context and <strong>EP</strong> for experts, keeping both on high-bandwidth links.</li>
+            <li><strong>Quantize the wire:</strong> On Hopper and Blackwell clusters, running <strong>FP8 or MXFP8</strong> communication cuts all-gather and all-to-all payload sizes in half alongside compute.</li>
+          </ul>
+          <p style="margin-top: 14px;"><strong><em>What about a small model&mdash;PP or TP?</em></strong><br>
+          First, ask if you need either: pure DP or FSDP2 is almost always faster. If you must split a small model, keep the split degree tiny&mdash;TP slices already-small matrices into inefficient kernels, while PP introduces bubble overhead.</p>
+        </section>
+
+        <section>
+          <h2>What about Cross-Cluster: 100K+ GPUs and Cross-Datacenter Training</h2>
+          <p>At 100,000+ GPUs, standard collective libraries become bottlenecks (prompting custom stacks like Meta's <strong>NCCLX</strong>), and physical rack placement matters&mdash;topology-aware job scheduling alone can recover 10%+ throughput on 9,600+ GPU runs.</p>
+          <p>When scaling across separate data centers where fiber links are too slow for per-step syncing, <strong>DiLoCo</strong> (Distributed Low-Communication) lets each cluster train independently for hundreds of steps before syncing outer gradients&mdash;matching synchronous training with 500&times; less communication and scaling even better with model size when well tuned.</p>
+        </section>
+
+        <section style="margin-top: 26px;">
+          <h2>References</h2>
+          <ul>
+            <li><strong>First-Principles Scaling &amp; Rooflines:</strong> Austin et al., <em>How to Scale Your Model</em> (Google DeepMind, 2025) &mdash; <a href="https://jax-ml.github.io/scaling-book" target="_blank" rel="noopener noreferrer">jax-ml.github.io/scaling-book</a></li>
+            <li><strong>Core Parallelism (TP, PP, SP, ZeRO, FSDP2):</strong> Shoeybi et al., <em>Megatron-LM</em> (<a href="https://arxiv.org/abs/1909.08053" target="_blank" rel="noopener noreferrer">arXiv:1909.08053</a>); Rajbhandari et al., <em>ZeRO</em> (<a href="https://arxiv.org/abs/1910.02054" target="_blank" rel="noopener noreferrer">arXiv:1910.02054</a>); Narayanan et al., <em>Efficient Large-Scale LM Training</em> (<a href="https://arxiv.org/abs/2104.04473" target="_blank" rel="noopener noreferrer">arXiv:2104.04473</a>); Korthikanti et al., <em>Sequence Parallelism</em> (<a href="https://arxiv.org/abs/2205.05198" target="_blank" rel="noopener noreferrer">arXiv:2205.05198</a>); PyTorch <em>FSDP2 Docs</em> (<a href="https://docs.pytorch.org/" target="_blank" rel="noopener noreferrer">docs.pytorch.org</a>); NVIDIA <em>Megatron Core Parallelism Guide</em> (<a href="https://www.nvidia.com/" target="_blank" rel="noopener noreferrer">nvidia.com</a>)</li>
+            <li><strong>Context Parallelism &amp; Ring Attention:</strong> Liu et al., <em>Ring Attention</em> (<a href="https://arxiv.org/abs/2310.01889" target="_blank" rel="noopener noreferrer">arXiv:2310.01889</a>); Lou et al., <em>TokenRing</em> (<a href="https://arxiv.org/abs/2412.20501" target="_blank" rel="noopener noreferrer">arXiv:2412.20501</a>)</li>
+            <li><strong>MoE &amp; Pipeline Overlap:</strong> DeepSeek-AI, <em>DeepSeek-V3 / DualPipe</em> (<a href="https://arxiv.org/abs/2412.19437" target="_blank" rel="noopener noreferrer">arXiv:2412.19437</a>); NVIDIA, <em>Scalable Training of MoE with Megatron-Core</em> (<a href="https://arxiv.org/abs/2603.07685" target="_blank" rel="noopener noreferrer">arXiv:2603.07685</a>); Gulhane et al., <em>Expert Coupling in MoE Pretraining</em> (<a href="https://arxiv.org/abs/2610.09372" target="_blank" rel="noopener noreferrer">arXiv:2610.09372</a>); Sun &amp; Waleffe, <em>Communication-Efficient MoE</em> (<a href="https://arxiv.org/abs/2608.28511" target="_blank" rel="noopener noreferrer">arXiv:2608.28511</a>)</li>
+            <li><strong>100K+ Scale &amp; Multi-Datacenter:</strong> Douillard et al., <em>DiLoCo</em> (<a href="https://arxiv.org/abs/2311.08105" target="_blank" rel="noopener noreferrer">arXiv:2311.08105</a>); Charles et al., <em>Scaling Laws for DiLoCo</em> (<a href="https://arxiv.org/abs/2503.09799" target="_blank" rel="noopener noreferrer">arXiv:2503.09799</a>); Si et al., <em>Collective Communication for 100k+ GPUs</em> (<a href="https://arxiv.org/abs/2510.20171" target="_blank" rel="noopener noreferrer">arXiv:2510.20171</a>); He et al., <em>Topology-Aware Communication Alignment</em> (<a href="https://arxiv.org/abs/2509.15940" target="_blank" rel="noopener noreferrer">arXiv:2509.15940</a>)</li>
+          </ul>
+        </section>
+      </div>
+    </article>
+  </main>
+  <footer>
+    <span>Esther Xin</span>
+    <a href="../">All notes</a>
+  </footer>
+</body>
+</html>
