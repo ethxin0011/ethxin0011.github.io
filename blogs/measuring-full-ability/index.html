@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Pretraining loss on its own is a weak way to pace AI progress. A full picture needs capability scores, real-task benchmarks, safety, and R&amp;D speedups.">
+  <meta name="theme-color" content="#ffffff">
+  <title>Measuring an AI Model's Full Ability Takes Multiple Metrics | Esther Xin</title>
+  <link rel="canonical" href="https://ethxin0011.github.io/blogs/measuring-full-ability/">
+  <link rel="stylesheet" href="../../styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="wordmark" href="../../">Home</a>
+    <nav aria-label="Main navigation">
+      <a href="../../notes/">LLM &amp; ML Notes</a>
+      <a href="../">Blogs</a>
+      <a href="../../#research">Research</a>
+      <a href="../../#engineering">Engineering</a>
+      <a href="../../#contact">Contact</a>
+    </nav>
+  </header>
+  <main id="main" class="blog-article">
+    <article>
+      <header class="article-masthead">
+        <a class="article-back" href="../"><span aria-hidden="true">&larr;</span> All blogs</a>
+        <p class="eyebrow">Evaluation</p>
+        <h1>Measuring an AI Model's Full Ability Takes Multiple Metrics</h1>
+        <p class="article-byline">By Esther Xin</p>
+      </header>
+      <div class="article-body">
+        <p class="article-subtitle"><em>Pretraining loss on its own is a weak way to pace AI progress. It misses gains from post-training phase, such as Reinforcement Learning (RL), it's easy to game, and it pushes labs toward riskier RL.</em></p>
+
+        <section>
+          <h2>Metrics To Consider</h2>
+          <ul>
+            <li><strong>Pretraining loss:</strong> measure how well a model predicts the next token in text.<br>
+              1) <strong>Cross-entropy (perplexity):</strong> on each lab's own code dataset. You can't compare it across labs.<br>
+              2) <strong>Bits-per-byte:</strong> average bits to encode each byte of text, lower is better. Can be measured across labs using their own tokenizer.
+            </li>
+            <li><strong>Training compute:</strong> FLOPs. (measures the computing resources used to train it, an input rather than a result)</li>
+            <li><strong>ECI/AECI/AA Index (overall capability):</strong> combines results from many benchmarks (math, coding, reasoning, agents, and more) into one &ldquo;general capability&rdquo; score.</li>
+            <li><strong>Misalignment score (Safety):</strong> automated audits that score how often a model behaves in misaligned ways.</li>
+            <li><strong>Agentic coding:</strong> measures how an AI model works like a software engineer on its own: SWE-bench, SWE-sweep, FrontierSWE 2, Terminal-Bench.</li>
+            <li><strong>Computer use:</strong> measures whether an AI model can operate a computer the way a person does, to finish real tasks: Agents' Last Exam, OSWorld.</li>
+            <li><strong>Knowledge work:</strong> measures whether an AI model can handle the everyday business tasks office workers do, over many steps: AutomationBench, Vending-Bench 2.</li>
+            <li><strong>Multimodal understanding:</strong> measures the accuracy of an AI model's understanding and reasoning on images, charts, diagrams, and documents: Chartography, Blueprint-Bench 2.</li>
+            <li><strong>Long context:</strong> measures whether an AI model can use information buried in a very large input without losing track of it: GraphWalks.</li>
+            <li><strong>Science and math:</strong> RiemannBench, Terminal-Bench-Science.</li>
+            <li><strong>Cybersecurity:</strong> CWE-bench, ExploitGym, SEC-bench Pro.</li>
+          </ul>
+        </section>
+
+        <section class="article-takeaway">
+          <h2>Proposal</h2>
+          <p>A full picture needs pretraining metrics, overall capability scores, real-task benchmarks across skills like coding, computer use, science, safety, and how much AI speeds up AI research.</p>
+        </section>
+
+        <section>
+          <h2>References</h2>
+          <ol>
+            <li>Anthropic, <em>Measuring model capabilities for pacing the frontier</em> (2026). <a href="https://lnkd.in/eiECjvAv" target="_blank" rel="noopener noreferrer">lnkd.in/eiECjvAv</a></li>
+            <li><em>Frontier Pretraining at Microsoft AI</em>. <a href="https://lnkd.in/emeKEucJ" target="_blank" rel="noopener noreferrer">lnkd.in/emeKEucJ</a></li>
+            <li>OpenAI, <em>Perplexity and intelligence</em> (2026). <a href="https://lnkd.in/e8f9RFpE" target="_blank" rel="noopener noreferrer">lnkd.in/e8f9RFpE</a></li>
+            <li>Ho et al., <em>A Rosetta Stone for AI Benchmarks</em>, Epoch AI &amp; Google DeepMind (2025): the method behind ECI. <a href="https://lnkd.in/e2mR2ytq" target="_blank" rel="noopener noreferrer">lnkd.in/e2mR2ytq</a></li>
+            <li>Epoch AI, <em>ECI documentation: Methodology</em>. <a href="https://lnkd.in/eWExgrBa" target="_blank" rel="noopener noreferrer">lnkd.in/eWExgrBa</a></li>
+            <li>Korbak et al., <em>Chain of Thought Monitorability: A New and Fragile Opportunity for AI Safety</em> (2025). <a href="https://lnkd.in/epzAHaC8" target="_blank" rel="noopener noreferrer">lnkd.in/epzAHaC8</a></li>
+            <li>METR, <em>Interpreting a recent acceleration in pretraining loss</em> (2026). <a href="https://lnkd.in/e3-vw2Sb" target="_blank" rel="noopener noreferrer">lnkd.in/e3-vw2Sb</a></li>
+          </ol>
+        </section>
+      </div>
+    </article>
+  </main>
+  <footer>
+    <span>Esther Xin</span>
+    <a href="../">All blogs</a>
+  </footer>
+</body>
+</html>
