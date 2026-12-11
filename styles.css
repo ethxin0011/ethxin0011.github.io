@@ -354,7 +354,7 @@ footer { display: flex; justify-content: space-between; gap: 18px; padding: 23px
 .blog-summary span { display: block; }
 .blog-summary span + span { margin-top: 2px; }
 #blogs[data-state="preview"] .panel-content { margin: 0; }
-#blogs[data-state="preview"] .blog-card:nth-child(n+5) { display: none; }
+#blogs[data-state="preview"] .blog-card:nth-child(n+6) { display: none; }
 #research[data-state="preview"] .panel-content { margin: auto 0; }
 #blogs[data-state="expanded"] .panel-content { margin: 0 0 14px; }
 
@@ -655,7 +655,8 @@ html:has(.paper-dialog[open]) { overflow: hidden; }
     overflow: hidden;
   }
   body:has(.work-board[data-view="overview"]) #blogs[data-state="preview"] .blog-grid {
-    gap: clamp(10px, 1.2vw, 14px);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: clamp(8px, 1vw, 12px);
   }
   body:has(.work-board[data-view="overview"]) #blogs[data-state="preview"] .blog-card {
     gap: clamp(4px, 0.6vh, 7px);
